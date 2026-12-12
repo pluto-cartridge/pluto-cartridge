@@ -1,0 +1,210 @@
+/* Cartridge editor: slide-over panel on the detail pane, borderless rows with a soft focus ring, chips, repeat rows, discard dialog, save toast. */
+
+.detail-swap { position: relative; }
+
+@keyframes ce-slide-in {
+	from { transform: translateX(100%); }
+	to { transform: translateX(0); }
+}
+@keyframes ce-slide-out {
+	from { transform: translateX(0); }
+	to { transform: translateX(100%); }
+}
+@keyframes ce-row-in {
+	from { grid-template-rows: 0fr; opacity: 0; }
+	to { grid-template-rows: 1fr; opacity: 1; }
+}
+@keyframes ce-row-out {
+	from { grid-template-rows: 1fr; opacity: 1; }
+	to { grid-template-rows: 0fr; opacity: 0; }
+}
+@keyframes ce-fade-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+@keyframes ce-dialog-in {
+	from { opacity: 0; transform: scale(0.97); }
+	to { opacity: 1; transform: scale(1); }
+}
+@keyframes ce-toast-in {
+	from { opacity: 0; transform: translate(-50%, 6px); }
+	to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.ce-clip { position: absolute; inset: 0; z-index: 30; overflow: hidden; }
+.ce-panel {
+	--ce-ease: cubic-bezier(0.33, 1, 0.68, 1);
+	--ce-ring: color-mix(in oklab, #fda94e 55%, transparent);
+	position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg);
+	animation: ce-slide-in 250ms var(--ce-ease) both;
+}
+.ce-panel.closing { animation: ce-slide-out 250ms var(--ce-ease) both; pointer-events: none; }
+
+/* Header: cancel, title with the unsaved mark, save */
+.ce-head {
+	flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+	padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--bg);
+}
+.ce-head-title { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; text-align: center; }
+.ce-head-name { font-size: 13px; font-weight: 700; letter-spacing: -0.01em; }
+.ce-dirty { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-3); white-space: nowrap; }
+.ce-dot { width: 6px; height: 6px; border-radius: 50%; background: #fda94e; flex: none; }
+.ce-save-wrap { position: relative; display: inline-flex; }
+.ce-save-wrap::after {
+	content: attr(data-tip); position: absolute; top: calc(100% + 6px); right: 0; z-index: 5;
+	padding: 4px 8px; border-radius: 6px; background: var(--text); color: var(--bg);
+	font-size: 11px; font-weight: 600; white-space: nowrap; pointer-events: none;
+	opacity: 0; transform: translateY(-2px);
+	transition: opacity 120ms ease-out, transform 120ms ease-out; transition-delay: 0ms;
+}
+.ce-save-wrap:hover::after, .ce-save-wrap:focus-within::after { opacity: 1; transform: none; transition-delay: 500ms; }
+
+.ce-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 20px; display: flex; flex-direction: column; gap: 8px; }
+
+/* Restored-draft and failed-save strips */
+.ce-strip {
+	display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px;
+	background: var(--surface-2); border: 1px solid var(--line); font-size: 11.5px; line-height: 1.45; color: var(--text-2);
+}
+.ce-strip > svg { flex: none; }
+.ce-strip.error {
+	color: var(--danger-text);
+	background: color-mix(in oklab, var(--danger-text) 8%, transparent);
+	border-color: color-mix(in oklab, var(--danger-text) 26%, transparent);
+}
+.ce-strip-link { padding: 0 2px; font-weight: 600; color: var(--text); }
+
+/* Bare title */
+.ce-title-wrap { display: flex; flex-direction: column; gap: 4px; padding: 2px 2px 6px; }
+.ce-title {
+	width: 100%; padding: 2px 0; border: 0; outline: none; background: transparent; color: var(--text);
+	font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3;
+}
+.ce-title:focus-visible { outline: none; }
+.ce-title::placeholder { color: var(--text-3); }
+.ce-err { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--danger-text); }
+
+/* Section headers */
+.ce-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 2px 0; }
+.ce-sec-title { font-size: 12px; font-weight: 700; color: var(--text); }
+.ce-sec-meta { font-size: 11px; color: var(--text-3); }
+.ce-book { display: flex; flex-direction: column; }
+.ce-book-title { padding: 2px 2px 6px; font-size: 11px; font-weight: 700; color: var(--text-2); }
+
+/* Row cards: borderless inputs, a 1px ring drawn over the card edge while anything inside has focus */
+.ce-cluster { display: flex; flex-direction: column; }
+.ce-gap { margin-top: 4px; }
+.ce-row, .ce-rep { position: relative; background: var(--surface); border: 1px solid var(--line); margin-top: -1px; }
+.ce-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px 10px; cursor: text; }
+/* Left line icon, the same one the detail view shows for the field */
+.ce-ico { width: 18px; height: 18px; margin-top: 1px; flex: none; display: grid; place-items: center; color: var(--text-3); }
+.ce-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ce-row:first-child, .ce-rep:first-child { margin-top: 0; border-top-left-radius: 12px; border-top-right-radius: 12px; }
+.ce-row:last-child, .ce-rep:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+.ce-row::before, .ce-rep::before {
+	content: ''; position: absolute; inset: -1px; z-index: 1; border: 1px solid var(--ce-ring); border-radius: inherit;
+	opacity: 0; pointer-events: none; transition: opacity 150ms ease-out;
+}
+.ce-row:focus-within, .ce-rep:focus-within { z-index: 1; }
+.ce-row:focus-within::before, .ce-rep:focus-within::before { opacity: 1; }
+.ce-label { font-size: 11px; font-weight: 600; color: var(--text-3); transition: color 150ms ease-out; }
+.ce-row.empty .ce-label { color: var(--text-2); }
+
+.ce-input {
+	width: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--text);
+	font-size: 12.5px; line-height: 1.5;
+}
+.ce-input:focus-visible { outline: none; }
+.ce-input::placeholder { color: var(--text-3); }
+textarea.ce-input { display: block; resize: none; field-sizing: content; min-height: 2lh; overflow-y: auto; }
+textarea.ce-input[data-rows='8'] { max-height: 8lh; }
+textarea.ce-input[data-rows='10'] { max-height: 10lh; }
+textarea.ce-input[data-rows='16'] { max-height: 16lh; }
+.ce-select { width: auto; max-width: 100%; margin-left: -3px; cursor: pointer; }
+
+/* Chips */
+.ce-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 22px; }
+.ce-chip {
+	display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 22px; padding: 0 3px 0 8px;
+	border-radius: 6px; background: var(--surface-2); border: 1px solid var(--line);
+	font-size: 11.5px; font-weight: 600; color: var(--text-2);
+}
+.ce-chip-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-chip-x {
+	width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; flex: none;
+	display: grid; place-items: center; background: transparent; color: var(--text-3); opacity: 0;
+}
+.ce-chip:hover .ce-chip-x, .ce-chip-x:focus-visible { opacity: 1; }
+.ce-chip-x:hover { background: var(--tint); color: var(--text); }
+.ce-chip-input { flex: 1 1 120px; width: auto; min-width: 120px; }
+
+/* Repeat rows (greetings, lorebook entries, custom fields): reveal and collapse through the grid row */
+.ce-rep { display: grid; grid-template-rows: 1fr; }
+.ce-rep.added { animation: ce-row-in 250ms ease-in-out both; }
+.ce-rep.removing { animation: ce-row-out 200ms ease-in-out both; pointer-events: none; }
+.ce-rep-in { min-height: 0; overflow: hidden; }
+.ce-rep-body { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 40px 10px 40px; }
+.ce-rep-body > .ce-ico { position: absolute; top: 10px; left: 12px; }
+.ce-rep-name { font-weight: 600; }
+.ce-x {
+	position: absolute; top: 7px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%;
+	display: grid; place-items: center; background: transparent; color: var(--text-3);
+}
+.ce-x:hover { background: var(--tint); color: var(--text); }
+.ce-cf-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ce-type {
+	flex: none; padding: 2px 7px; border-radius: 6px; background: var(--surface-2);
+	font-size: 10.5px; font-weight: 700; color: var(--text-2);
+}
+.ce-type.memo { background: var(--badge-sand-bg); color: var(--badge-sand-fg); }
+.ce-hint { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-3); }
+
+.ce-switch {
+	align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; padding: 2px 0; border: 0;
+	background: transparent; font-size: 11.5px; font-weight: 600; color: var(--text-2);
+}
+.ce-switch-track {
+	position: relative; width: 26px; height: 15px; border-radius: 99px; background: var(--line-strong);
+	transition: background-color 150ms ease-out;
+}
+.ce-switch-knob {
+	position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform 150ms var(--ease-out);
+}
+.ce-switch[aria-checked='true'] .ce-switch-track { background: var(--brand); }
+.ce-switch[aria-checked='true'] .ce-switch-knob { transform: translateX(11px); }
+
+/* Add pills and the upward field-type menu */
+.ce-add { align-self: flex-start; }
+.ce-add-wrap { position: relative; align-self: flex-start; }
+.popover.ce-menu { top: auto; bottom: calc(100% + 6px); left: 0; min-width: 232px; transform-origin: bottom left; }
+.ce-menu-hint { font-size: 11px; font-weight: 400; color: var(--text-3); }
+
+/* Discard dialog */
+.ce-backdrop {
+	position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px;
+	background: rgb(16 16 16 / 0.28); animation: ce-fade-in 150ms ease-out both;
+}
+.ce-dialog {
+	width: min(320px, 100%); display: flex; flex-direction: column; gap: 8px; padding: 18px 18px 14px;
+	border-radius: 14px; background: var(--surface-pop); border: 1px solid var(--line-strong); box-shadow: var(--popover-shadow);
+	animation: ce-dialog-in 180ms var(--ease-out) both;
+}
+.ce-dialog-title { font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; }
+.ce-dialog-body { font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.ce-dialog-acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.ce-danger { background: #c8281c; border-color: #c8281c; color: #fff; font-weight: 600; }
+.ce-danger:hover:not(:disabled) { background: #b02218; }
+
+/* Save toast */
+.ce-toast {
+	position: absolute; left: 50%; bottom: 16px; z-index: 25; display: inline-flex; align-items: center; gap: 6px;
+	padding: 8px 14px; border-radius: 99px; background: var(--text); color: var(--bg); box-shadow: var(--shadow);
+	font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none;
+	transform: translateX(-50%); animation: ce-toast-in 200ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ce-panel, .ce-rep, .ce-backdrop, .ce-dialog, .ce-toast { animation: none !important; }
+	.ce-panel *, .ce-panel *::before, .ce-panel *::after, .ce-save-wrap::after { transition-duration: 0ms !important; }
+}

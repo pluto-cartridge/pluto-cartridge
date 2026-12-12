@@ -1,0 +1,88 @@
+/*
+ * Pluto design tokens for the extension (popup, side panel, page toast). Values mirror src/index.css and
+ * src/assets/brand/tokens.css (warm light theme, neutral dark theme). Brand orange is for the primary action and the
+ * selected state only. The page toast loads this file into its shadow root with :root rewritten to its card and the dark block keyed
+ * to the page's theme (pageToast.toastTokens), so keep the dark block as one `:root` rule inside the media query.
+ */
+:root {
+	--brand: #ff3d00;
+	--brand-hover: #db3200;
+	--brand-text: #c93300;
+	--brand-sheen: color-mix(in oklch, var(--brand), white 15%);
+	--brand-edge: color-mix(in oklch, var(--brand), black 10%);
+	--brand-tint: color-mix(in oklab, var(--brand) 12%, transparent);
+	--brand-border: color-mix(in oklab, var(--brand) 32%, transparent);
+	--ink: #101010;
+	--paper: #fcefdc;
+
+	--bg: #fbf9f5;
+	--surface: #ffffff;
+	--surface-pop: #ffffff;
+	--surface-2: #f4f0e9;
+	--surface-3: #ece6dc;
+	--selected: #f9ede7;
+	--tint: #eae3d8;
+	--line: #e7e0d6;
+	--line-strong: #d5ccc0;
+	--text: #121110;
+	--text-2: #57534e;
+	--text-3: #857f78;
+	--ok: #22c55e;
+	--ok-text: #15803d;
+	--warn-tint: #fff1eb;
+	--danger-text: #c8281c;
+	--badge-coral-bg: rgb(186 78 46 / 0.11);
+	--badge-coral-fg: #b84a27;
+	--badge-sage-bg: rgb(46 112 80 / 0.11);
+	--badge-sage-fg: #2e7050;
+	--badge-slate-bg: rgb(62 96 134 / 0.11);
+	--badge-slate-fg: #3c5f87;
+	--badge-sand-bg: rgb(143 103 38 / 0.11);
+	--badge-sand-fg: #8f6726;
+	--shadow: 0 1px 2px rgb(16 16 16 / 0.06), 0 12px 32px rgb(16 16 16 / 0.14);
+	--popover-shadow: 0 10px 30px rgb(16 16 16 / 0.18), 0 1px 3px rgb(16 16 16 / 0.08);
+	--cart-edge: rgb(16 16 16 / 0.1);
+
+	--font: 'Pretendard', 'Noto Sans CJK KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
+	--font-display: 'Manrope', 'Pretendard', system-ui, sans-serif;
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-icon: cubic-bezier(0.34, 1.4, 0.64, 1);
+	--ease-fade: cubic-bezier(0.61, 1, 0.88, 1);
+	--t-hover: 180ms;
+	--t-feedback: 120ms;
+	--t-press: 80ms;
+	color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--brand-text: #fda94e;
+		--brand-border: color-mix(in oklab, var(--brand) 38%, transparent);
+		--bg: #141312;
+		--surface: #1b1a18;
+		--surface-pop: #21201e;
+		--surface-2: #242320;
+		--surface-3: #2d2b28;
+		--selected: #2a221d;
+		--tint: #32302c;
+		--line: rgb(255 255 255 / 0.08);
+		--line-strong: rgb(255 255 255 / 0.16);
+		--text: #f5f5f7;
+		--text-2: #b9b6b3;
+		--text-3: #85817e;
+		--ok-text: #4ade80;
+		--warn-tint: rgb(255 61 0 / 0.13);
+		--danger-text: #ff7b72;
+		--badge-coral-bg: rgb(232 156 126 / 0.13);
+		--badge-coral-fg: #e89c7e;
+		--badge-sage-bg: rgb(142 196 166 / 0.13);
+		--badge-sage-fg: #8ec4a6;
+		--badge-slate-bg: rgb(156 181 212 / 0.13);
+		--badge-slate-fg: #9cb5d4;
+		--badge-sand-bg: rgb(219 192 138 / 0.13);
+		--badge-sand-fg: #dbc08a;
+		--shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 16px 40px rgb(0 0 0 / 0.55);
+		--popover-shadow: 0 14px 36px rgb(0 0 0 / 0.62), 0 0 0 1px rgb(255 255 255 / 0.08);
+		--cart-edge: rgb(255 255 255 / 0.16);
+	}
+}

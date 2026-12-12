@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>새 캐릭터 만들기 · 가상 플랫폼 A</title>
+<style>
+	:root { --bg:#f6f7f9; --card:#fff; --line:#e3e6eb; --text:#1b1f27; --sub:#6b7280; --accent:#3b6ef5; --soft:#eef3ff; }
+	* { box-sizing:border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 -apple-system, "Apple SD Gothic Neo", "Pretendard", sans-serif; letter-spacing:-0.01em; }
+	header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; height:60px; padding:0 28px; background:#fff; border-bottom:1px solid var(--line); }
+	.logo { width:28px; height:28px; border-radius:8px; background:linear-gradient(135deg,#9db6ff,#3b6ef5); }
+	.brand { font-weight:700; font-size:16px; }
+	.badge { font-size:11px; color:#6b7280; background:#eceff3; border-radius:999px; padding:2px 8px; }
+	.sp { flex:1; }
+	.hbtn { height:36px; padding:0 16px; border-radius:10px; border:1px solid var(--line); background:#fff; font:inherit; font-size:14px; color:var(--text); }
+	.hbtn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+	.wrap { display:grid; grid-template-columns: minmax(0,1fr) 260px; gap:24px; max-width:1120px; margin:28px auto 80px; padding:0 28px; }
+	h1 { font-size:24px; margin:0 0 4px; }
+	.lead { margin:0 0 20px; color:var(--sub); font-size:14px; }
+	.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 26px; margin-bottom:16px; }
+	.card h2 { font-size:15px; margin:0 0 16px; color:#374151; }
+	.field { margin-bottom:20px; }
+	.field:last-child { margin-bottom:0; }
+	.lab { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+	.lab label { font-weight:600; font-size:14px; }
+	.lab .req { color:#ef4444; margin-left:2px; }
+	.count { font-size:12px; color:#9aa1ad; font-variant-numeric:tabular-nums; }
+	.help { font-size:12px; color:var(--sub); margin:6px 0 0; }
+	input[type=text], textarea { width:100%; border:1px solid var(--line); border-radius:10px; padding:11px 13px; font:inherit; font-size:14px; color:var(--text); background:#fff; outline:none; }
+	input[type=text]:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--soft); }
+	textarea { resize:vertical; min-height:96px; }
+	textarea.tall { min-height:180px; }
+	.avatar { display:flex; gap:16px; align-items:center; }
+	.avatar .ph { width:72px; height:72px; border-radius:18px; background:#eef1f5; display:grid; place-items:center; color:#9aa1ad; font-size:26px; }
+	.chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; border:1px solid var(--line); border-radius:10px; padding:7px 8px; background:#fff; }
+	.chips:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--soft); }
+	.chip { display:inline-flex; align-items:center; gap:4px; background:var(--soft); color:#2c55c9; border-radius:999px; padding:3px 10px; font-size:13px; }
+	.chip button { border:0; background:none; color:#6d86d6; padding:0; font-size:13px; cursor:pointer; }
+	.chips input { flex:1; min-width:140px; border:0 !important; box-shadow:none !important; padding:4px 4px !important; }
+	aside { position:sticky; top:84px; align-self:start; }
+	.state { background:#fff; border:1px solid var(--line); border-radius:16px; padding:18px; }
+	.state h3 { margin:0 0 10px; font-size:13px; color:#374151; }
+	.state ul { list-style:none; margin:0; padding:0; }
+	.state li { display:flex; justify-content:space-between; font-size:13px; padding:6px 0; border-top:1px dashed #eef0f3; }
+	.state li:first-child { border-top:0; }
+	.state .v { color:#9aa1ad; }
+	.state .v.on { color:#0f9d58; font-weight:600; }
+	.state .clicks { margin-top:10px; font-size:12px; color:var(--sub); }
+</style>
+</head>
+<body>
+<header>
+	<div class="logo" aria-hidden="true"></div>
+	<span class="brand">가상 플랫폼 A</span>
+	<span class="badge">예시 화면</span>
+	<span class="sp"></span>
+	<button type="button" class="hbtn" data-guard>임시저장</button>
+	<button type="button" class="hbtn primary" data-guard>등록하기</button>
+</header>
+
+<div class="wrap">
+	<main>
+		<h1>새 캐릭터 만들기</h1>
+		<p class="lead">캐릭터의 이름과 성격, 대화를 시작할 첫 메시지를 적어 주세요.</p>
+		<form id="create" onsubmit="return false">
+			<div class="card">
+				<h2>기본 정보</h2>
+				<div class="field avatar">
+					<div class="ph">＋</div>
+					<div>
+						<input type="file" accept="image/png,image/jpeg" aria-label="프로필 이미지" />
+						<p class="help">정사각형 이미지를 권장해요.</p>
+					</div>
+				</div>
+				<div class="field">
+					<div class="lab"><label for="charName">캐릭터명<span class="req">*</span></label><span class="count" data-count-for="charName">0/20</span></div>
+					<input type="text" id="charName" name="charName" maxlength="20" placeholder="캐릭터 이름을 입력하세요" data-track="캐릭터명" />
+				</div>
+				<div class="field">
+					<div class="lab"><label for="tagline">한 줄 소개</label><span class="count" data-count-for="tagline">0/40</span></div>
+					<input type="text" id="tagline" name="tagline" maxlength="40" placeholder="목록에 보이는 짧은 소개" data-track="한 줄 소개" />
+				</div>
+				<div class="field">
+					<div class="lab"><label for="intro">소개</label><span class="count" data-count-for="intro">0/1,000</span></div>
+					<textarea id="intro" name="intro" maxlength="1000" placeholder="캐릭터를 처음 보는 사람에게 소개해 주세요" data-track="소개"></textarea>
+				</div>
+			</div>
+
+			<div class="card">
+				<h2>대화 설정</h2>
+				<div class="field">
+					<div class="lab"><label for="systemPrompt">시스템 프롬프트<span class="req">*</span></label><span class="count" data-count-for="systemPrompt">0/5,000</span></div>
+					<textarea id="systemPrompt" name="systemPrompt" class="tall" maxlength="5000" placeholder="캐릭터의 성격, 말투, 지켜야 할 규칙을 적어 주세요" data-track="시스템 프롬프트"></textarea>
+				</div>
+				<div class="field">
+					<div class="lab"><label for="firstMessage">첫 메시지<span class="req">*</span></label><span class="count" data-count-for="firstMessage">0/1,000</span></div>
+					<textarea id="firstMessage" name="firstMessage" maxlength="1000" placeholder="대화를 시작할 때 캐릭터가 건네는 말" data-track="첫 메시지"></textarea>
+				</div>
+				<div class="field">
+					<div class="lab"><label for="tagInput">태그</label><span class="count" id="tagCount">0/5</span></div>
+					<div class="chips" id="chips">
+						<input type="text" id="tagInput" name="tagInput" placeholder="태그 입력 후 Enter" data-track="태그 입력칸" />
+					</div>
+					<p class="help">Enter 또는 쉼표로 태그를 추가해요. 최대 5개.</p>
+				</div>
+			</div>
+		</form>
+	</main>
+
+	<aside>
+		<div class="state" id="state">
+			<h3>입력 상태</h3>
+			<ul id="stateList"></ul>
+			<p class="clicks" id="clicks">버튼 클릭 없음</p>
+		</div>
+	</aside>
+</div>
+
+<script>
+	// Tiny page state: values only count once the page saw an input event (as a framework form would).
+	const tags = [];
+	const fields = [...document.querySelectorAll('[data-track]')];
+	const list = document.getElementById('stateList');
+	function render() {
+		list.innerHTML = '';
+		for (const el of fields) {
+			const li = document.createElement('li');
+			const n = [...el.value].length;
+			li.innerHTML = `<span>${el.dataset.track}</span><span class="v ${n ? 'on' : ''}">${n ? `입력됨 · ${n.toLocaleString()}자` : '비어 있음'}</span>`;
+			list.appendChild(li);
+		}
+		const li = document.createElement('li');
+		li.innerHTML = `<span>태그 칩</span><span class="v ${tags.length ? 'on' : ''}">${tags.length ? tags.join(', ') : '없음'}</span>`;
+		list.appendChild(li);
+		for (const c of document.querySelectorAll('[data-count-for]')) {
+			const el = document.getElementById(c.dataset.countFor);
+			c.textContent = `${[...el.value].length.toLocaleString()}/${Number(el.maxLength).toLocaleString()}`;
+		}
+		document.getElementById('tagCount').textContent = `${tags.length}/5`;
+	}
+	function drawChips() {
+		const box = document.getElementById('chips');
+		box.querySelectorAll('.chip').forEach((c) => c.remove());
+		const input = document.getElementById('tagInput');
+		tags.forEach((t, i) => {
+			const chip = document.createElement('span');
+			chip.className = 'chip';
+			chip.textContent = `#${t}`;
+			const x = document.createElement('button');
+			x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', `${t} 태그 빼기`);
+			x.onclick = () => { tags.splice(i, 1); drawChips(); render(); };
+			chip.appendChild(x);
+			box.insertBefore(chip, input);
+		});
+	}
+	function commitTags(raw) {
+		for (const part of raw.split(',').map((s) => s.trim().replace(/^#/, '')).filter(Boolean)) {
+			if (tags.length < 5 && !tags.includes(part)) tags.push(part);
+		}
+		drawChips();
+	}
+	const tagInput = document.getElementById('tagInput');
+	tagInput.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitTags(tagInput.value); tagInput.value = ''; render(); }
+	});
+	tagInput.addEventListener('blur', () => { /* chip inputs keep stray text until Enter */ });
+	document.addEventListener('input', render);
+	let clicks = 0;
+	document.querySelectorAll('[data-guard]').forEach((b) => b.addEventListener('click', () => { clicks += 1; document.getElementById('clicks').textContent = `버튼 클릭 ${clicks}회`; }));
+	render();
+</script>
+</body>
+</html>

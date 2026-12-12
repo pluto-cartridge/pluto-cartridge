@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>캐릭터 편집 · 가상 플랫폼 B</title>
+<style>
+	:root { --bg:#14161b; --panel:#1c1f26; --line:#2b2f39; --text:#eceef3; --sub:#8c93a3; --accent:#2fc5a4; --field:#111318; }
+	* { box-sizing:border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system, "Apple SD Gothic Neo", "Pretendard", sans-serif; letter-spacing:-0.01em; }
+	header { display:flex; align-items:center; gap:12px; height:58px; padding:0 28px; border-bottom:1px solid var(--line); background:#171a20; }
+	.mark { width:26px; height:26px; border-radius:50%; border:3px solid var(--accent); }
+	.brand { font-weight:700; }
+	.badge { font-size:11px; color:#a7adba; background:#2a2e37; border-radius:999px; padding:2px 8px; }
+	.sp { flex:1; }
+	.hbtn { height:34px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--text); font:inherit; font-size:13px; }
+	.hbtn.go { background:var(--accent); border-color:var(--accent); color:#0b1f1a; font-weight:700; }
+	.layout { display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:24px; max-width:1140px; margin:24px auto 60px; padding:0 28px; }
+	.titlebar { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+	.titlebar h1 { font-size:20px; margin:0; }
+	.titlebar .draft { font-size:12px; color:var(--sub); }
+	.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:20px; }
+	.tabs button { position:relative; height:42px; padding:0 16px; background:none; border:0; color:var(--sub); font:inherit; font-size:14px; cursor:pointer; }
+	.tabs button[aria-selected=true] { color:var(--text); font-weight:700; }
+	.tabs button[aria-selected=true]::after { content:""; position:absolute; left:12px; right:12px; bottom:-1px; height:2px; background:var(--accent); border-radius:2px; }
+	.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px 24px; }
+	.row { margin-bottom:20px; }
+	.row:last-child { margin-bottom:0; }
+	.row .top { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:7px; }
+	.row label, .row .lbl { font-size:13px; font-weight:600; color:#cfd3dc; }
+	.counter { font-size:12px; color:#6f7686; font-variant-numeric:tabular-nums; }
+	.hint { font-size:12px; color:var(--sub); margin-top:6px; }
+	input[type=text], textarea { width:100%; background:var(--field); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:10px 12px; font:inherit; font-size:14px; outline:none; }
+	input[type=text]:focus, textarea:focus { border-color:var(--accent); }
+	textarea { min-height:90px; resize:vertical; }
+	textarea.big { min-height:220px; }
+	.kw-list { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+	.kw { border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#171a20; }
+	.kw .k { font-size:12px; color:var(--accent); }
+	.kw .c { font-size:13px; color:#c6cad4; margin-top:3px; white-space:pre-wrap; }
+	.empty { color:var(--sub); font-size:13px; padding:8px 0; }
+	.add { height:34px; padding:0 14px; border-radius:8px; border:1px dashed #3a3f4b; background:transparent; color:var(--text); font:inherit; font-size:13px; }
+	.foot { display:flex; justify-content:space-between; margin-top:16px; }
+	.foot button { height:38px; padding:0 18px; border-radius:9px; border:1px solid var(--line); background:transparent; color:var(--text); font:inherit; font-size:14px; }
+	aside { position:sticky; top:20px; align-self:start; }
+	.state { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+	.state h3 { margin:0 0 8px; font-size:13px; }
+	.state .grp { font-size:11px; color:var(--sub); margin:10px 0 2px; }
+	.state ul { list-style:none; margin:0; padding:0; }
+	.state li { display:flex; justify-content:space-between; font-size:12.5px; padding:4px 0; }
+	.state .v { color:#6f7686; }
+	.state .v.on { color:var(--accent); font-weight:600; }
+	.state .clicks { margin-top:10px; font-size:12px; color:var(--sub); }
+</style>
+</head>
+<body>
+<header>
+	<span class="mark" aria-hidden="true"></span>
+	<span class="brand">가상 플랫폼 B</span>
+	<span class="badge">예시 화면</span>
+	<span class="sp"></span>
+	<button type="button" class="hbtn" data-guard>미리보기</button>
+	<button type="button" class="hbtn go" data-guard>공개하기</button>
+</header>
+
+<div class="layout">
+	<main>
+		<div class="titlebar"><h1>캐릭터 편집</h1><span class="draft">초안 · 자동 저장 안 함</span></div>
+		<div class="tabs" role="tablist" aria-label="편집 탭">
+			<button type="button" role="tab" data-tab="profile">기본 정보</button>
+			<button type="button" role="tab" data-tab="prompt">프롬프트</button>
+			<button type="button" role="tab" data-tab="start">시작 설정</button>
+			<button type="button" role="tab" data-tab="keyword">키워드북</button>
+		</div>
+		<form id="editor" onsubmit="return false">
+			<div class="panel" id="panel" role="tabpanel"></div>
+		</form>
+		<div class="foot">
+			<button type="button" id="prev">이전 탭</button>
+			<button type="button" id="next">다음 탭</button>
+		</div>
+	</main>
+	<aside>
+		<div class="state">
+			<h3>입력 상태</h3>
+			<div id="stateBox"></div>
+			<p class="clicks" id="clicks">버튼 클릭 없음</p>
+		</div>
+	</aside>
+</div>
+
+<script>
+	// One form, four tabs; only the open tab is mounted (values live in `form`, like a framework store).
+	const TABS = {
+		profile: { label: '기본 정보', html: `
+			<div class="row"><div class="top"><label for="name">이름</label><span class="counter" data-c="name">0/24</span></div>
+				<input type="text" id="name" name="name" maxlength="24" placeholder="캐릭터 이름" /></div>
+			<div class="row"><div class="top"><label for="oneLiner">한 줄 소개</label><span class="counter" data-c="oneLiner">0/60</span></div>
+				<input type="text" id="oneLiner" name="oneLiner" maxlength="60" placeholder="목록 카드에 보이는 한 줄" /></div>
+			<div class="row"><div class="top"><label for="about">상세 소개</label><span class="counter" data-c="about">0/2,000</span></div>
+				<textarea id="about" name="about" maxlength="2000" placeholder="캐릭터와 이야기를 자세히 소개해 주세요"></textarea></div>
+			<div class="row"><div class="top"><label for="hashtags">해시태그</label></div>
+				<input type="text" id="hashtags" name="hashtags" placeholder="쉼표로 구분해 입력 (예: 일상, 로맨스)" />
+				<p class="hint">최대 10개까지 노출돼요.</p></div>` },
+		prompt: { label: '프롬프트', html: `
+			<div class="row"><div class="top"><label for="persona">캐릭터 설정</label><span class="counter" data-c="persona">0/6,000</span></div>
+				<textarea id="persona" name="persona" class="big" maxlength="6000" placeholder="AI가 연기할 캐릭터의 성격, 말투, 행동 원칙을 적어 주세요"></textarea>
+				<p class="hint">대화마다 항상 들어가는 설정이에요.</p></div>
+			<div class="row"><div class="top"><label for="sampleDialog">예시 대화</label><span class="counter" data-c="sampleDialog">0/2,000</span></div>
+				<textarea id="sampleDialog" name="sampleDialog" maxlength="2000" placeholder="{{user}}: 안녕&#10;{{char}}: 반가워요!"></textarea></div>` },
+		start: { label: '시작 설정', html: `
+			<div class="row"><div class="top"><label for="openingTitle">시작 상황 이름</label><span class="counter" data-c="openingTitle">0/12</span></div>
+				<input type="text" id="openingTitle" name="openingTitle" maxlength="12" placeholder="예: 첫 만남" /></div>
+			<div class="row"><div class="top"><label for="openingScene">첫 상황</label><span class="counter" data-c="openingScene">0/1,000</span></div>
+				<textarea id="openingScene" name="openingScene" maxlength="1000" placeholder="대화가 시작되는 장면을 묘사해 주세요"></textarea></div>
+			<div class="row"><div class="top"><label for="openingLine">첫 대사</label><span class="counter" data-c="openingLine">0/800</span></div>
+				<textarea id="openingLine" name="openingLine" maxlength="800" placeholder="캐릭터가 먼저 건네는 말"></textarea></div>
+			<div class="row"><div class="top"><label for="guide">플레이 가이드</label><span class="counter" data-c="guide">0/500</span></div>
+				<textarea id="guide" name="guide" maxlength="500" placeholder="이용자에게 보여 줄 플레이 팁"></textarea></div>` },
+		keyword: { label: '키워드북', html: `
+			<div class="kw-list" id="kwList"></div>
+			<div class="row"><div class="top"><label for="kwKeys">키워드</label></div>
+				<input type="text" id="kwKeys" name="kwKeys" placeholder="쉼표로 여러 개 입력" /></div>
+			<div class="row"><div class="top"><label for="kwBody">내용</label><span class="counter" data-c="kwBody">0/1,000</span></div>
+				<textarea id="kwBody" name="kwBody" maxlength="1000" placeholder="키워드가 나오면 AI가 참고할 내용"></textarea></div>
+			<button type="button" class="add" id="kwAdd">추가</button>` },
+	};
+	const form = {};
+	const keywords = [];
+	let clicks = 0;
+	let current = new URLSearchParams(location.search).get('tab') || 'profile';
+	if (!TABS[current]) current = 'profile';
+	const order = Object.keys(TABS);
+	const panel = document.getElementById('panel');
+
+	function mount(tab) {
+		current = tab;
+		panel.innerHTML = TABS[tab].html;
+		for (const el of panel.querySelectorAll('input[type=text], textarea')) el.value = form[el.name] || '';
+		for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+		const url = new URL(location.href); url.searchParams.set('tab', tab); history.replaceState(null, '', url);
+		if (tab === 'keyword') {
+			drawKeywords();
+			document.getElementById('kwAdd').onclick = () => {
+				const k = form.kwKeys || '', c = form.kwBody || '';
+				if (!k.trim() && !c.trim()) return;
+				keywords.push({ k, c }); form.kwKeys = ''; form.kwBody = ''; mount('keyword');
+			};
+		}
+		render();
+	}
+	function drawKeywords() {
+		const box = document.getElementById('kwList');
+		box.innerHTML = keywords.length ? '' : '<p class="empty">아직 추가한 키워드가 없어요.</p>';
+		for (const kw of keywords) {
+			const d = document.createElement('div'); d.className = 'kw';
+			d.innerHTML = `<div class="k"></div><div class="c"></div>`;
+			d.querySelector('.k').textContent = kw.k; d.querySelector('.c').textContent = kw.c;
+			box.appendChild(d);
+		}
+	}
+	const LABELS = { name: '이름', oneLiner: '한 줄 소개', about: '상세 소개', hashtags: '해시태그', persona: '캐릭터 설정', sampleDialog: '예시 대화',
+		openingTitle: '시작 상황 이름', openingScene: '첫 상황', openingLine: '첫 대사', guide: '플레이 가이드', kwKeys: '키워드(작성 중)', kwBody: '내용(작성 중)' };
+	const GROUPS = { profile: ['name', 'oneLiner', 'about', 'hashtags'], prompt: ['persona', 'sampleDialog'], start: ['openingTitle', 'openingScene', 'openingLine', 'guide'], keyword: ['kwKeys', 'kwBody'] };
+	function render() {
+		const box = document.getElementById('stateBox');
+		box.innerHTML = '';
+		for (const [tab, keys] of Object.entries(GROUPS)) {
+			const g = document.createElement('div'); g.className = 'grp'; g.textContent = TABS[tab].label; box.appendChild(g);
+			const ul = document.createElement('ul');
+			for (const k of keys) {
+				const n = [...(form[k] || '')].length;
+				const li = document.createElement('li');
+				li.innerHTML = `<span>${LABELS[k]}</span><span class="v ${n ? 'on' : ''}">${n ? `입력됨 · ${n.toLocaleString()}자` : '비어 있음'}</span>`;
+				ul.appendChild(li);
+			}
+			if (tab === 'keyword') { const li = document.createElement('li'); li.innerHTML = `<span>추가된 키워드</span><span class="v ${keywords.length ? 'on' : ''}">${keywords.length}개</span>`; ul.appendChild(li); }
+			box.appendChild(ul);
+		}
+		for (const c of panel.querySelectorAll('[data-c]')) {
+			const el = document.getElementById(c.dataset.c);
+			c.textContent = `${[...el.value].length.toLocaleString()}/${Number(el.maxLength).toLocaleString()}`;
+		}
+	}
+	panel.addEventListener('input', (e) => { if (e.target.name) form[e.target.name] = e.target.value; render(); });
+	for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => mount(b.dataset.tab));
+	document.getElementById('prev').onclick = () => mount(order[Math.max(0, order.indexOf(current) - 1)]);
+	document.getElementById('next').onclick = () => mount(order[Math.min(order.length - 1, order.indexOf(current) + 1)]);
+	document.querySelectorAll('[data-guard]').forEach((b) => b.addEventListener('click', () => { clicks += 1; document.getElementById('clicks').textContent = `버튼 클릭 ${clicks}회`; }));
+	mount(current);
+</script>
+</body>
+</html>

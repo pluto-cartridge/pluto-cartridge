@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>로어북 편집 · 가상 플랫폼 D</title>
+<style>
+	:root { --bg:#f3f1fb; --card:#fff; --line:#e4e0f2; --text:#1f1c2e; --sub:#726c8c; --accent:#6b4fe0; --soft:#efeafd; }
+	* { box-sizing:border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system, "Apple SD Gothic Neo", "Pretendard", sans-serif; letter-spacing:-0.01em; }
+	header { display:flex; align-items:center; gap:10px; height:56px; padding:0 24px; background:#fff; border-bottom:1px solid var(--line); }
+	.sq { width:24px; height:24px; border-radius:6px; background:var(--accent); box-shadow:6px 6px 0 #cfc4fa; }
+	.brand { font-weight:800; margin-left:6px; }
+	.badge { font-size:11px; color:#726c8c; background:#efedf6; border-radius:999px; padding:2px 8px; }
+	.crumb { margin-left:14px; font-size:13px; color:var(--sub); }
+	.sp { flex:1; }
+	.hbtn { height:34px; padding:0 14px; border-radius:9px; border:1px solid var(--line); background:#fff; color:var(--text); font:inherit; font-size:13px; }
+	.hbtn.pub { background:var(--text); color:#fff; border-color:var(--text); }
+	.shell { display:grid; grid-template-columns:180px minmax(0,1fr) 230px; gap:22px; max-width:1220px; margin:22px auto 60px; padding:0 24px; }
+	nav ul { list-style:none; margin:0; padding:0; }
+	nav li a { display:block; padding:9px 12px; border-radius:9px; color:var(--sub); text-decoration:none; font-size:14px; }
+	nav li a.cur { background:#fff; color:var(--text); font-weight:700; border:1px solid var(--line); }
+	.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin-bottom:16px; }
+	.card h2 { font-size:17px; margin:0 0 2px; }
+	.card .desc { margin:0 0 16px; color:var(--sub); font-size:13px; }
+	.lore-list { display:flex; flex-direction:column; gap:8px; margin-bottom:16px; }
+	.lore-card { position:relative; border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fcfbff; }
+	.lore-card-title { font-weight:700; font-size:14px; }
+	.lore-card-keywords { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0; }
+	.lore-card-keywords span { font-size:12px; background:var(--soft); color:#5a3fd0; border-radius:6px; padding:1px 7px; }
+	.lore-card-content { font-size:13px; color:#4b4662; white-space:pre-wrap; }
+	.lore-card .always { position:absolute; top:12px; right:52px; font-size:11px; color:#fff; background:var(--accent); border-radius:999px; padding:1px 8px; }
+	.lore-card .del { position:absolute; top:8px; right:10px; border:0; background:none; color:#a39cbf; font:inherit; font-size:12px; }
+	.empty { color:var(--sub); font-size:13px; padding:10px 0; }
+	.draft { border:1.5px dashed #d7cff5; border-radius:14px; padding:16px; background:#faf9ff; }
+	.draft .t { font-size:12px; font-weight:700; color:#5a3fd0; margin-bottom:10px; }
+	.f { margin-bottom:12px; }
+	.f .top { display:flex; justify-content:space-between; margin-bottom:6px; }
+	.f label { font-size:13px; font-weight:600; }
+	.cnt { font-size:12px; color:#a39cbf; font-variant-numeric:tabular-nums; }
+	input[type=text], textarea { width:100%; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; font-size:14px; color:var(--text); background:#fff; outline:none; }
+	input[type=text]:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--soft); }
+	textarea { min-height:100px; resize:vertical; }
+	.chk { display:flex; align-items:center; gap:8px; font-size:13px; margin:4px 0 12px; }
+	.chk input { width:16px; height:16px; accent-color:var(--accent); }
+	.addbtn { width:100%; height:40px; border-radius:10px; border:0; background:var(--accent); color:#fff; font:inherit; font-size:14px; font-weight:700; }
+	aside { position:sticky; top:16px; align-self:start; }
+	.state { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
+	.state h3 { margin:0 0 8px; font-size:13px; }
+	.state ul { list-style:none; margin:0; padding:0; }
+	.state li { display:flex; justify-content:space-between; gap:8px; font-size:12.5px; padding:5px 0; border-top:1px dashed #ece9f6; }
+	.state li:first-child { border-top:0; }
+	.state .v { color:#b0aac6; white-space:nowrap; }
+	.state .v.on { color:#5a3fd0; font-weight:700; }
+	.state .clicks { margin-top:10px; font-size:12px; color:var(--sub); }
+	.dtabs { display:none; gap:6px; margin-bottom:14px; }
+	.dtabs button { height:36px; padding:0 16px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--sub); font:inherit; font-size:13px; }
+	.dtabs button[aria-selected=true] { background:var(--text); color:#fff; border-color:var(--text); }
+	body.tabs .dtabs { display:flex; }
+</style>
+</head>
+<body>
+<header>
+	<span class="sq" aria-hidden="true"></span>
+	<span class="brand">가상 플랫폼 D</span>
+	<span class="badge">예시 화면</span>
+	<span class="crumb">내 작품 › 설정 편집</span>
+	<span class="sp"></span>
+	<button type="button" class="hbtn" data-guard>변경 사항 저장</button>
+	<button type="button" class="hbtn pub" data-guard>게시</button>
+</header>
+
+<div class="shell">
+	<nav aria-label="작품 설정">
+		<ul>
+			<li><a href="#" data-guard>기본 정보</a></li>
+			<li><a href="#" data-guard>프롬프트</a></li>
+			<li><a href="#" class="cur">로어북 · 코멘트</a></li>
+			<li><a href="#" data-guard>공개 설정</a></li>
+		</ul>
+	</nav>
+
+	<main>
+		<div class="dtabs" role="tablist" aria-label="설정 탭">
+			<button type="button" role="tab" data-dtab="lore">로어북</button>
+			<button type="button" role="tab" data-dtab="note">작가 코멘트</button>
+		</div>
+		<form id="loreForm" onsubmit="return false">
+			<section class="card" id="loreCard">
+				<h2>로어북</h2>
+				<p class="desc">대화에 키워드가 나오면 AI가 이 내용을 참고해요. 항상 켜기를 고르면 매번 참고해요.</p>
+				<div class="lore-list" id="loreList"></div>
+				<div class="draft">
+					<div class="t">새 항목</div>
+					<div class="f"><div class="top"><label for="entryTitle">항목 제목</label></div>
+						<input type="text" id="entryTitle" name="entryTitle" placeholder="예: 가게 규칙" /></div>
+					<div class="f"><div class="top"><label for="entryKeys">키워드</label><span class="cnt">쉼표로 구분</span></div>
+						<input type="text" id="entryKeys" name="entryKeys" placeholder="예: 메뉴, 추천" /></div>
+					<div class="f"><div class="top"><label for="entryBody">내용</label><span class="cnt" id="bodyCnt">0/1,500</span></div>
+						<textarea id="entryBody" name="entryBody" maxlength="1500" placeholder="키워드가 나왔을 때 AI가 참고할 내용"></textarea></div>
+					<label class="chk"><input type="checkbox" id="entryAlways" name="entryAlways" /> 항상 켜기</label>
+					<button type="button" class="addbtn" id="addEntry">+ 항목 추가</button>
+				</div>
+			</section>
+
+			<section class="card" id="noteCard">
+				<h2>작가 코멘트</h2>
+				<p class="desc">작품 페이지 아래에 그대로 보여요. 자유롭게 적어 주세요.</p>
+				<div class="f"><div class="top"><label for="authorNote">작가 코멘트</label><span class="cnt" id="noteCnt">0/500</span></div>
+					<textarea id="authorNote" name="authorNote" maxlength="500" placeholder="이용자에게 전하고 싶은 말을 적어 주세요"></textarea></div>
+			</section>
+		</form>
+	</main>
+
+	<aside>
+		<div class="state">
+			<h3>입력 상태</h3>
+			<ul id="stateList"></ul>
+			<p class="clicks" id="clicks">버튼 클릭 없음</p>
+		</div>
+	</aside>
+</div>
+
+<script>
+	// Lorebook editor: one draft form; "+ 항목 추가" moves the draft into the saved list (only a person presses it).
+	const draft = { entryTitle: '', entryKeys: '', entryBody: '', entryAlways: false };
+	let note = '';
+	const entries = [];
+	let clicks = 0;
+	const $ = (id) => document.getElementById(id);
+	const loreListEl = $('loreList'), bodyEl = $('entryBody'), noteEl = $('authorNote'), bodyCnt = $('bodyCnt'), noteCnt = $('noteCnt');
+	function drawList() {
+		const box = loreListEl;
+		box.innerHTML = entries.length ? '' : '<p class="empty">아직 로어북 항목이 없어요.</p>';
+		entries.forEach((e, i) => {
+			const d = document.createElement('div'); d.className = 'lore-card';
+			d.innerHTML = `<div class="lore-card-title"></div><div class="lore-card-keywords"></div><div class="lore-card-content"></div>${e.always ? '<span class="always">항상</span>' : ''}<button type="button" class="del">삭제</button>`;
+			d.querySelector('.lore-card-title').textContent = e.title;
+			d.querySelector('.lore-card-keywords').innerHTML = e.keys.map((k) => `<span>${k.replace(/</g, '&lt;')}</span>`).join('');
+			d.querySelector('.lore-card-content').textContent = e.body;
+			d.querySelector('.del').onclick = () => { entries.splice(i, 1); drawList(); render(); };
+			box.appendChild(d);
+		});
+	}
+	function render() {
+		const ul = $('stateList'); ul.innerHTML = '';
+		const row = (label, on, text) => { const li = document.createElement('li'); li.innerHTML = `<span>${label}</span><span class="v ${on ? 'on' : ''}">${text}</span>`; ul.appendChild(li); };
+		row('추가된 항목', entries.length, `${entries.length}개`);
+		for (const [k, label] of [['entryTitle', '새 항목 제목'], ['entryKeys', '새 항목 키워드'], ['entryBody', '새 항목 내용']]) {
+			const n = [...draft[k]].length; row(label, n, n ? `입력됨 · ${n.toLocaleString()}자` : '비어 있음');
+		}
+		row('항상 켜기', draft.entryAlways, draft.entryAlways ? '켜짐' : '꺼짐');
+		const n = [...note].length; row('작가 코멘트', n, n ? `입력됨 · ${n.toLocaleString()}자` : '비어 있음');
+		const body = document.getElementById('entryBody') || bodyEl, noteBox = document.getElementById('authorNote') || noteEl;
+		(document.getElementById('bodyCnt') || bodyCnt).textContent = `${[...body.value].length.toLocaleString()}/1,500`;
+		(document.getElementById('noteCnt') || noteCnt).textContent = `${[...noteBox.value].length.toLocaleString()}/500`;
+	}
+	$('loreForm').addEventListener('input', (e) => {
+		const t = e.target;
+		if (t.id === 'authorNote') note = t.value;
+		else if (t.name in draft) draft[t.name] = t.type === 'checkbox' ? t.checked : t.value;
+		render();
+	});
+	$('loreForm').addEventListener('change', (e) => { if (e.target.type === 'checkbox') { draft[e.target.name] = e.target.checked; render(); } });
+	$('addEntry').onclick = () => {
+		if (!draft.entryTitle.trim() && !draft.entryBody.trim()) return;
+		entries.push({ title: draft.entryTitle.trim() || '제목 없음', keys: draft.entryKeys.split(',').map((s) => s.trim()).filter(Boolean), body: draft.entryBody, always: draft.entryAlways });
+		Object.assign(draft, { entryTitle: '', entryKeys: '', entryBody: '', entryAlways: false });
+		for (const id of ['entryTitle', 'entryKeys', 'entryBody']) $(id).value = '';
+		$('entryAlways').checked = false;
+		drawList(); render();
+	};
+	document.querySelectorAll('[data-guard]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); clicks += 1; $('clicks').textContent = `버튼 클릭 ${clicks}회`; }));
+	// Optional layout (?layout=tabs): 로어북 and 작가 코멘트 as two tabs, only the open one mounted (values kept).
+	const params = new URLSearchParams(location.search);
+	if (params.get('layout') === 'tabs') {
+		document.body.classList.add('tabs');
+		const form = $('loreForm');
+		const cards = { lore: $('loreCard'), note: $('noteCard') };
+		const show = (tab) => {
+			for (const [k, el] of Object.entries(cards)) { if (k === tab) { if (!el.isConnected) form.appendChild(el); } else el.remove(); }
+			document.querySelectorAll('[data-dtab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.dtab === tab)));
+			const url = new URL(location.href); url.searchParams.set('tab', tab); history.replaceState(null, '', url);
+			render();
+		};
+		document.querySelectorAll('[data-dtab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.dtab)));
+		show(params.get('tab') === 'note' ? 'note' : 'lore');
+	}
+	drawList(); render();
+</script>
+</body>
+</html>

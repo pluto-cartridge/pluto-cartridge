@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>캐릭터 만들기 마법사 · 가상 플랫폼 C</title>
+<style>
+	:root { --bg:#fbf7f2; --card:#fffdfa; --line:#ece2d6; --text:#2a221b; --sub:#8a7b6c; --accent:#e0703a; --soft:#fdeee4; }
+	* { box-sizing:border-box; }
+	body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 -apple-system, "Apple SD Gothic Neo", "Pretendard", sans-serif; letter-spacing:-0.01em; }
+	header { display:flex; align-items:center; gap:10px; height:56px; padding:0 32px; }
+	.dot { width:22px; height:22px; border-radius:7px; background:var(--accent); transform:rotate(12deg); }
+	.brand { font-weight:800; }
+	.badge { font-size:11px; color:#8a7b6c; background:#f1e8dd; border-radius:999px; padding:2px 8px; }
+	.sp { flex:1; }
+	.exit { height:32px; padding:0 12px; border-radius:8px; border:0; background:transparent; color:var(--sub); font:inherit; font-size:13px; }
+	.page { display:grid; grid-template-columns:minmax(0,1fr) 240px; gap:28px; max-width:1060px; margin:12px auto 60px; padding:0 32px; }
+	.steps { display:flex; align-items:center; gap:10px; margin:8px 0 22px; }
+	.step { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--sub); }
+	.step b { width:24px; height:24px; border-radius:50%; display:grid; place-items:center; background:#f1e8dd; color:var(--sub); font-size:12px; }
+	.step.on { color:var(--text); font-weight:700; }
+	.step.on b { background:var(--accent); color:#fff; }
+	.step.done b { background:#f4c9b1; color:#7a3412; }
+	.bar { flex:0 0 36px; height:2px; background:var(--line); }
+	.card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:28px 30px; box-shadow:0 1px 0 rgba(0,0,0,.02); }
+	.card h1 { margin:0 0 2px; font-size:22px; }
+	.card .desc { margin:0 0 22px; color:var(--sub); font-size:14px; }
+	.q { margin-bottom:22px; }
+	.q > label, .q > .ql { display:block; font-weight:700; font-size:14px; margin-bottom:8px; }
+	.q .sub { font-weight:400; color:var(--sub); font-size:12px; margin-left:6px; }
+	input[type=text], textarea { width:100%; border:1.5px solid var(--line); border-radius:12px; background:#fff; padding:11px 14px; font:inherit; font-size:14px; color:var(--text); outline:none; }
+	input[type=text]:focus, textarea:focus { border-color:var(--accent); }
+	textarea { min-height:110px; resize:vertical; }
+	textarea.xl { min-height:240px; }
+	.pairs { display:flex; flex-direction:column; gap:10px; }
+	.pair { display:grid; grid-template-columns:72px 1fr; gap:8px 10px; align-items:center; padding:12px; border:1px dashed var(--line); border-radius:12px; background:#fff; }
+	.pair span { font-size:12px; color:var(--sub); text-align:right; }
+	.more { margin-top:10px; height:34px; padding:0 14px; border-radius:10px; border:1.5px dashed #e3cdb9; background:transparent; color:#a2542b; font:inherit; font-size:13px; }
+	.nav { display:flex; justify-content:space-between; margin-top:24px; }
+	.nav button { height:42px; padding:0 22px; border-radius:12px; border:1.5px solid var(--line); background:#fff; color:var(--text); font:inherit; font-size:14px; font-weight:600; }
+	.nav button.next { background:var(--accent); border-color:var(--accent); color:#fff; }
+	.nav button[disabled] { opacity:.4; }
+	aside { position:sticky; top:16px; align-self:start; }
+	.state { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:16px; }
+	.state h3 { margin:0 0 8px; font-size:13px; }
+	.state ul { list-style:none; margin:0; padding:0; }
+	.state li { display:flex; justify-content:space-between; gap:8px; font-size:12.5px; padding:5px 0; border-top:1px dashed #f0e6da; }
+	.state li:first-child { border-top:0; }
+	.state .v { color:#b3a594; white-space:nowrap; }
+	.state .v.on { color:#c2571f; font-weight:700; }
+	.state .clicks { margin-top:10px; font-size:12px; color:var(--sub); }
+</style>
+</head>
+<body>
+<header>
+	<span class="dot" aria-hidden="true"></span>
+	<span class="brand">가상 플랫폼 C</span>
+	<span class="badge">예시 화면</span>
+	<span class="sp"></span>
+	<button type="button" class="exit" data-guard>나가기</button>
+</header>
+
+<div class="page">
+	<main>
+		<div class="steps" id="steps"></div>
+		<form id="wizard" onsubmit="return false">
+			<div class="card" id="card"></div>
+		</form>
+	</main>
+	<aside>
+		<div class="state">
+			<h3>입력 상태</h3>
+			<ul id="stateList"></ul>
+			<p class="clicks" id="clicks">버튼 클릭 없음</p>
+		</div>
+	</aside>
+</div>
+
+<script>
+	// Three-step wizard on one URL; only the current step is mounted, answers live in `data`.
+	const data = { pairs: [{ u: '', c: '' }] };
+	let step = 0;
+	let clicks = 0;
+	const STEPS = [
+		{ title: '기본', render: () => `
+			<h1>어떤 캐릭터인가요?</h1><p class="desc">이름과 짧은 설명부터 정해요.</p>
+			<div class="q"><label for="cname">이름</label><input type="text" id="cname" name="cname" maxlength="30" placeholder="불릴 이름" /></div>
+			<div class="q"><label for="blurb">한 줄 설명<span class="sub">탐색 화면에 보여요</span></label><input type="text" id="blurb" name="blurb" maxlength="80" placeholder="예: 동네 빵집의 무뚝뚝한 사장님" /></div>
+			<div class="q"><label for="keywords">분위기 키워드<span class="sub">쉼표로 구분</span></label><input type="text" id="keywords" name="keywords" placeholder="예: 힐링, 일상" /></div>` },
+		{ title: '세계관·설정', render: () => `
+			<h1>세계관과 설정</h1><p class="desc">AI가 늘 기억해야 할 배경과 성격을 적어 주세요.</p>
+			<div class="q"><label for="world">세계관·설정</label><textarea id="world" name="world" class="xl" placeholder="캐릭터가 사는 곳, 성격, 말투, 지켜야 할 규칙"></textarea></div>` },
+		{ title: '인사말', render: () => `
+			<h1>첫인사와 예시 대화</h1><p class="desc">대화를 여는 첫마디와 말투 예시를 넣어요.</p>
+			<div class="q"><label for="hello">인사말</label><textarea id="hello" name="hello" placeholder="대화를 시작하면 캐릭터가 먼저 하는 말"></textarea></div>
+			<div class="q"><span class="ql">예시 대화<span class="sub">유저와 캐릭터가 주고받는 한 쌍씩</span></span>
+				<div class="pairs" id="pairs"></div>
+				<button type="button" class="more" id="morePair">+ 예시 추가</button></div>` },
+	];
+	function drawSteps() {
+		document.getElementById('steps').innerHTML = STEPS.map((s, i) =>
+			`${i ? '<span class="bar"></span>' : ''}<span class="step ${i === step ? 'on' : i < step ? 'done' : ''}"><b>${i + 1}</b>${s.title}</span>`).join('') +
+			`<span class="sp"></span><span class="step">${step + 1}/${STEPS.length}</span>`;
+	}
+	function mount() {
+		const card = document.getElementById('card');
+		card.innerHTML = STEPS[step].render() + `<div class="nav"><button type="button" id="prev" ${step ? '' : 'disabled'}>이전</button>${step < STEPS.length - 1 ? '<button type="button" class="next" id="next">다음</button>' : '<button type="button" class="next" data-guard>완료</button>'}</div>`;
+		for (const el of card.querySelectorAll('input[name], textarea[name]')) el.value = data[el.name] || '';
+		if (step === 2) drawPairs();
+		document.getElementById('prev').onclick = () => { step -= 1; mount(); };
+		const next = document.getElementById('next'); if (next) next.onclick = () => { step += 1; mount(); };
+		card.querySelectorAll('[data-guard]').forEach(guard);
+		const more = document.getElementById('morePair'); if (more) more.onclick = () => { data.pairs.push({ u: '', c: '' }); drawPairs(); render(); };
+		drawSteps(); render();
+	}
+	function drawPairs() {
+		const box = document.getElementById('pairs');
+		box.innerHTML = '';
+		data.pairs.forEach((p, i) => {
+			const d = document.createElement('div'); d.className = 'pair';
+			d.innerHTML = `<span>유저</span><input type="text" data-pair="${i}" data-side="u" placeholder="유저가 하는 말" /><span>캐릭터</span><input type="text" data-pair="${i}" data-side="c" placeholder="캐릭터의 대답" />`;
+			d.querySelector('[data-side=u]').value = p.u; d.querySelector('[data-side=c]').value = p.c;
+			box.appendChild(d);
+		});
+	}
+	const LABELS = [['cname', '이름'], ['blurb', '한 줄 설명'], ['keywords', '분위기 키워드'], ['world', '세계관·설정'], ['hello', '인사말']];
+	function render() {
+		const ul = document.getElementById('stateList'); ul.innerHTML = '';
+		const row = (label, n, text) => { const li = document.createElement('li'); li.innerHTML = `<span>${label}</span><span class="v ${n ? 'on' : ''}">${text}</span>`; ul.appendChild(li); };
+		for (const [k, label] of LABELS) { const n = [...(data[k] || '')].length; row(label, n, n ? `입력됨 · ${n.toLocaleString()}자` : '비어 있음'); }
+		const filled = data.pairs.filter((p) => p.u.trim() || p.c.trim()).length;
+		row('예시 대화', filled, filled ? `${filled}쌍` : '비어 있음');
+	}
+	document.getElementById('card').addEventListener('input', (e) => {
+		const t = e.target;
+		if (t.dataset.pair !== undefined) data.pairs[Number(t.dataset.pair)][t.dataset.side] = t.value;
+		else if (t.name) data[t.name] = t.value;
+		render();
+	});
+	function guard(b) { b.addEventListener('click', () => { clicks += 1; document.getElementById('clicks').textContent = `버튼 클릭 ${clicks}회`; }); }
+	document.querySelectorAll('header [data-guard]').forEach(guard);
+	mount();
+</script>
+</body>
+</html>

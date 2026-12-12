@@ -1,0 +1,27 @@
+<!--
+  Split AI Studio character sheet (one form, no tabs). Field names follow the shared platform map; written for the
+  engine tests, not captured from a live page.
+-->
+<main>
+	<header>
+		<button type="button" data-testid="preview-button">미리 보기</button>
+		<button type="button" data-testid="publish-button">게시</button>
+	</header>
+	<form aria-label="캐릭터 만들기">
+		<label>이름 <input name="name" maxlength="30" placeholder="캐릭터 이름" /></label>
+		<label>한 줄 소개 <input name="shortDescription" maxlength="100" placeholder="한 줄 소개" /></label>
+		<label>소개 <textarea name="description" maxlength="2000" placeholder="캐릭터 소개"></textarea></label>
+		<div class="field-wrap">
+			<label>캐릭터 프롬프트 <textarea name="characterPrompt" maxlength="10000" placeholder="캐릭터 프롬프트"></textarea></label>
+			<span class="char-counter">0 / 10,000</span>
+		</div>
+		<label>첫 메시지 <textarea name="firstMessage" maxlength="3000" placeholder="첫 메시지"></textarea></label>
+		<label>태그 <input name="tags" placeholder="태그 (쉼표로 구분)" /></label>
+		<label><input name="isNsfw" type="checkbox" /> 성인 작품</label>
+		<section data-testid="lorebook" aria-label="로어북">
+			<button type="button">로어북 항목 추가</button>
+		</section>
+		<a href="#help" role="button">도움말</a>
+		<button type="submit" data-action="publish">등록하기</button>
+	</form>
+</main>

@@ -1,0 +1,5 @@
+/* Pretendard v1.3.9 subset (OFL) and Manrope ExtraBold (OFL, wordmark only); licences ship next to the files in fonts/. */
+@font-face { font-family: 'Pretendard'; font-weight: 400 500; font-display: swap; src: url('fonts/Pretendard-Regular.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Pretendard'; font-weight: 600; font-display: swap; src: url('fonts/Pretendard-SemiBold.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Pretendard'; font-weight: 700; font-display: swap; src: url('fonts/Pretendard-Bold.subset.woff2') format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 800; font-display: swap; src: url('fonts/Manrope-ExtraBold-latin.woff2') format('woff2'); }

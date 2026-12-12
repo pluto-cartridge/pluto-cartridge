@@ -231,7 +231,7 @@ export class PlutoClient {
 		}
 	}
 
-	/** The `api_keys` id behind the current key, known after the first exchange. */
+	/** The server key identifier behind the current extension key, known after the first exchange. */
 	async apiKeyId(config: ExtensionConfig): Promise<string | null> {
 		const token = await this.token(config, false);
 		return token.ok ? token.token.apiKeyId : null;

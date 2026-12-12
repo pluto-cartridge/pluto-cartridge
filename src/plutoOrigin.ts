@@ -3,7 +3,7 @@ declare global {
 	var __PLUTO_STORE__: boolean | undefined;
 }
 
-/** Pluto production (wrangler.jsonc CUSTOM_DOMAIN); manifest host_permissions allow it and its subdomains. */
+/** Pluto production host; manifest host_permissions allow it and its subdomains. */
 export const PLUTO_HOST = 'thepluto.dev';
 export const DEFAULT_PLUTO_API_ORIGIN = `https://${PLUTO_HOST}`;
 

@@ -105,6 +105,8 @@ export type PageRunnerCommand =
 			lorebookOverLimit?: LorebookOverLimit;
 			/** The result toast's context: with rows the Fill can outlast the popup, so the runner shows the toast. */
 			toast?: FillToastContext;
+			/** Write the form's value boxes only, never the lorebook or structured collections (the in-page icon). */
+			valuesOnly?: boolean;
 	  }
 	| {
 			action: 'fill_item';
@@ -237,7 +239,7 @@ export function applyFillOverrides(values: FillValuesMap, overrides: FillOverrid
 }
 
 /** Puts back what one Fill record changed: the boxes at once, then the lorebook and structured collections. */
-function undoFillRecord(
+export function undoFillRecord(
 	doc: DocumentLike,
 	session: PageSession,
 	record: FillUndoRecord,
@@ -753,7 +755,7 @@ export async function runPageCommand(
 		let result: FillPageResult = fillResult;
 		let wroteThroughPageControls = false;
 
-		const entries = cartridgeLorebookEntries(command.spec);
+		const entries = command.valuesOnly ? [] : cartridgeLorebookEntries(command.spec);
 		if (entries.length > 0) {
 			const mode = command.lorebook ?? 'append';
 			const rows = rowsFor(doc, currentUrl, map, session);
@@ -769,7 +771,7 @@ export async function runPageCommand(
 			}
 		}
 
-		const colRules = collectionsInUrlScope(currentUrl, map);
+		const colRules = command.valuesOnly ? [] : collectionsInUrlScope(currentUrl, map);
 		if (colRules.length > 0) {
 			const colResults: CollectionFillResult[] = [];
 			const batches: Array<{ key: string; added: AddedCollectionItem[] }> = [];
@@ -812,7 +814,13 @@ declare global {
 	}
 }
 
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+/**
+ * Sets the runner up in the page: the session's toast and picker, the command entry the background calls, and the form
+ * watcher. Only the injected runner (pageRunnerMain.ts) calls it; the inline content script imports this module for
+ * its Fill and must not start a watcher on every page it is declared for.
+ */
+export function installPageRunner(): void {
+	if (typeof window === 'undefined' || typeof document === 'undefined') return;
 	const session = (window.__plutoCartridgeSession ??= {});
 	session.showToast = (toast, undo) => {
 		mountToast(document as unknown as ToastDocument, toast, { onUndo: undo, theme: () => pageTheme(window) });

@@ -50,7 +50,8 @@ function isUsableEditableControl(el: ElementLike, feat: CandidateFeatures): bool
 	const inputType = (el.getAttribute('type') ?? el.type ?? '').toLowerCase();
 	if (inputType === 'search' || el.getAttribute('role') === 'searchbox') return false;
 	const metaText = `${feat.labelText} ${feat.placeholder} ${feat.attrText}`.trim();
-	if (feat.kind === 'text' && EXCLUDED_SEARCH_OR_AUTH_RE.test(metaText)) return false;
+	if (EXCLUDED_SEARCH_OR_AUTH_RE.test(metaText)) return false;
+	if (/(?:메시지\s*입력|채팅\s*입력|댓글|comment|send a message)/i.test(metaText)) return false;
 	return true;
 }
 
@@ -108,23 +109,22 @@ function matchBestSlots<T extends string>(
 	const scores: Array<{ slot: T; index: number; score: number }> = [];
 	for (let i = 0; i < candidates.length; i += 1) {
 		const feat = candidates[i]!.feat;
-		const text = `${feat.labelText} ${feat.placeholder} ${feat.attrText}`.trim();
-		if (!text) continue;
+		const label = feat.labelText.replace(/[0-9,]+(?:\s*\/\s*[0-9,]+)?\s*자/g, ' ').replace(/[＊*]/g, ' ').trim();
+		// Examples often mention other fields. Prefer the actual label over hints and IDs.
 		for (const rule of rules) {
-			let score = 0;
-			if (rule.strongRe.test(text)) score += 100;
-			else if (rule.weakRe && rule.weakRe.test(text)) score += 50;
-			if (score === 0) continue;
-			if (rule.preferKind && feat.kind === rule.preferKind) score += 20;
-			if (feat.isContentEditable) score += 5;
-			scores.push({ slot: rule.slot, index: i, score });
+			if (rule.preferKind && feat.kind !== rule.preferKind) continue;
+			const rank = (text: string) => rule.strongRe.test(text) ? 100 : rule.weakRe?.test(text) ? 50 : 0;
+			const direct = rank(label);
+			const score = direct ? direct + 200 : rank(feat.attrText) || rank(feat.placeholder.split('\n')[0]!);
+			if (score) scores.push({ slot: rule.slot, index: i, score });
 		}
 	}
-	scores.sort((a, b) => b.score - a.score || a.index - b.index);
+	scores.sort((a, b) => b.score - a.score);
 	const matched = new Map<T, UsableCandidate>();
 	const usedIndices = new Set<number>();
 	for (const entry of scores) {
 		if (matched.has(entry.slot) || usedIndices.has(entry.index)) continue;
+		if (scores.some(other => other !== entry && other.slot === entry.slot && other.score === entry.score)) continue;
 		matched.set(entry.slot, candidates[entry.index]!);
 		usedIndices.add(entry.index);
 	}
@@ -138,7 +138,7 @@ const PERSONA_RULES: ReadonlyArray<SlotRule<PersonaSlot>> = [
 		slot: 'personaName',
 		preferKind: 'text',
 		strongRe: /(?:페르소나\s*이름|페르소나\s*명|캐릭터\s*이름|닉네임|호칭|persona\s*name|nickname|display\s*name)/i,
-		weakRe: /(?:^|\s)(?:이름|name|alias)(?:\s|$)/i,
+		weakRe: /(?:^|\s)(?:이름|name)(?:\s|$)/i,
 	},
 	{
 		slot: 'appearance',
@@ -153,7 +153,7 @@ const PERSONA_RULES: ReadonlyArray<SlotRule<PersonaSlot>> = [
 	{
 		slot: 'background',
 		preferKind: 'textarea',
-		strongRe: /(?:배경|설정|이야기|자기소개|소개|서사|페르소나\s*내용|페르소나\s*설명|프로필|background|backstory|bio|profile|about\s*me)/i,
+		strongRe: /(?:상세\s*정보|세부\s*정보|배경|설정|이야기|자기소개|소개|서사|페르소나\s*내용|페르소나\s*설명|프로필|background|backstory|bio|profile|about\s*me)/i,
 		weakRe: /(?:페르소나|persona|description|detail|소개)/i,
 	},
 	{
@@ -219,15 +219,14 @@ export function fillPersonaOnPage(
 		if (wrote) filled.push(wrote);
 	}
 
-	const remainingCandidates = candidates.filter((item) => item.el !== nameTarget?.el);
+	const remainingCandidates = candidates.filter(item => item.feat.kind === 'textarea' &&
+		/(?:정보|소개|내용|설정|프롬프트|프로필|페르소나|description|profile|prompt)/i.test(item.feat.combinedLabelAndPlaceholder));
 	const bodyTarget =
 		matched.get('background') ??
 		matched.get('personality') ??
 		matched.get('appearance') ??
 		matched.get('extra') ??
-		remainingCandidates.find((c) => c.feat.kind === 'textarea') ??
-		remainingCandidates[0] ??
-		null;
+		(remainingCandidates.length === 1 ? remainingCandidates[0] : null);
 
 	if (bodyTarget && bodyTarget.el !== nameTarget?.el) {
 		const bodyText =
@@ -246,12 +245,6 @@ export function fillPersonaOnPage(
 		};
 	}
 
-	if (!nameTarget && candidates.length === 1) {
-		const combined = composeCombinedPersonaBody(persona, true);
-		const wrote = writeControl(doc, candidates[0]!, 'combined', combined, snapshot);
-		if (wrote) filled.push(wrote);
-		return { kind: 'persona', filled, fallbackCombined: true, clickedAnyButton: false };
-	}
 
 	return { kind: 'persona', filled, fallbackCombined: false, clickedAnyButton: false };
 }
@@ -262,7 +255,8 @@ const NOTE_RULES: ReadonlyArray<SlotRule<NoteSlot>> = [
 	{
 		slot: 'title',
 		preferKind: 'text',
-		strongRe: /(?:노트\s*제목|제목|타이틀|note\s*title|\btitle\b|heading)/i,
+		weakRe: /^(?:이름|name)$/i,
+		strongRe: /(?:(?:노트|메모)\s*(?:제목|이름)|제목|타이틀|note\s*title|\btitle\b|heading)/i,
 	},
 	{
 		slot: 'keywords',
@@ -286,6 +280,7 @@ export function fillUserNoteOnPage(
 	const filled: FillItemFieldResult[] = [];
 
 	const titleTarget = matched.get('title');
+	if (!matched.has('content')) return {kind: 'usernote', filled, fallbackCombined: false, clickedAnyButton:false};
 	if (titleTarget && note.title.trim()) {
 		const wrote = writeControl(doc, titleTarget, 'title', note.title, snapshot);
 		if (wrote) filled.push(wrote);
@@ -297,27 +292,15 @@ export function fillUserNoteOnPage(
 		if (wrote) filled.push(wrote);
 	}
 
-	const used = new Set<ElementLike>([titleTarget?.el, keywordsTarget?.el].filter((el): el is ElementLike => Boolean(el)));
-	const contentTarget =
-		matched.get('content') ??
-		candidates.find((c) => !used.has(c.el) && c.feat.kind === 'textarea') ??
-		candidates.find((c) => !used.has(c.el)) ??
-		null;
-
-	let fallbackCombined = false;
-	if (contentTarget && !used.has(contentTarget.el)) {
-		const text = note.content.trim() ? note.content : note.title;
-		if (text.trim()) {
-			const wrote = writeControl(doc, contentTarget, 'content', text, snapshot);
-			if (wrote) filled.push(wrote);
-			fallbackCombined = !matched.has('content');
-		}
-	}
+	const contentTarget = matched.get('content')!;
+	const text = note.content.trim() ? note.content : note.title;
+	const wrote = writeControl(doc, contentTarget, 'content', text, snapshot);
+	if (wrote) filled.push(wrote);
 
 	return {
 		kind: 'usernote',
 		filled,
-		fallbackCombined,
+		fallbackCombined: false,
 		clickedAnyButton: false,
 	};
 }

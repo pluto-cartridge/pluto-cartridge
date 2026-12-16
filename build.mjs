@@ -88,9 +88,30 @@ await Promise.all([
 	}),
 	esbuild.build({
 		...shared,
-		entryPoints: [resolve(extDir, 'src/pageRunner.ts')],
+		entryPoints: [resolve(extDir, 'src/pageRunnerMain.ts')],
 		outfile: resolve(distDir, 'pageRunner.js'),
 		format: 'iife',
+	}),
+	// Declared for every web page in manifest.json; idle until a text box gets focus (src/inlineBoot.ts).
+	esbuild.build({
+		...shared,
+		entryPoints: [resolve(extDir, 'src/inlineContent.ts')],
+		outfile: resolve(distDir, 'inline.js'),
+		format: 'iife',
+	}),
+	// The in-page list frame (web-accessible; framed by the inline content script next to the focused box).
+	esbuild.build({
+		...shared,
+		entryPoints: [resolve(extDir, 'src/dropdown/main.ts')],
+		outfile: resolve(distDir, 'inline-dropdown.js'),
+		format: 'esm',
+	}),
+	// The save prompt frame (web-accessible; framed by the inline content script after a save on a creator form).
+	esbuild.build({
+		...shared,
+		entryPoints: [resolve(extDir, 'src/savePrompt/main.ts')],
+		outfile: resolve(distDir, 'inline-save.js'),
+		format: 'esm',
 	}),
 	// Popup and side panel share one React/UI chunk via ESM code splitting; each entry also emits its CSS bundle.
 	esbuild.build({
@@ -116,6 +137,8 @@ if (missingLocales.length > 0) {
 }
 cpSync(resolve(extDir, 'src/popup/popup.html'), resolve(distDir, 'popup.html'));
 cpSync(resolve(extDir, 'src/sidepanel/sidepanel.html'), resolve(distDir, 'sidepanel.html'));
+cpSync(resolve(extDir, 'src/dropdown/inline-dropdown.html'), resolve(distDir, 'inline-dropdown.html'));
+cpSync(resolve(extDir, 'src/savePrompt/inline-save.html'), resolve(distDir, 'inline-save.html'));
 cpSync(resolve(extDir, 'src/ui/fonts.css'), resolve(distDir, 'fonts.css'));
 
 // Subset Pretendard (KS X 1001, 3 weights) + Latin-only Manrope wordmark, with licences.

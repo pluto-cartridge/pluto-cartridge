@@ -75,3 +75,14 @@ export function pageTheme(win: ThemeWindow): ToastTheme {
 		WHITE;
 	return relativeLuminance(color) > 0.5 ? 'light' : 'dark';
 }
+
+/** The theme of what an element sits on: its own background or its nearest opaque ancestor's, else the page's. */
+export function elementTheme(win: ThemeWindow, element: ThemeElement): ToastTheme {
+	const doc = win.document;
+	const color =
+		backgroundUnder(win, element) ??
+		(doc.body ? opaqueBackground(win, doc.body) : null) ??
+		(doc.documentElement ? opaqueBackground(win, doc.documentElement) : null) ??
+		WHITE;
+	return relativeLuminance(color) > 0.5 ? 'light' : 'dark';
+}

@@ -87,7 +87,47 @@ export interface VaultItemRevision {
 	};
 }
 
+export type ManualBase = Pick<LocalCartridge, 'name' | 'vaultId' | 'persona' | 'usernote'>;
+
+export const MANUAL_CONFLICT = '다른 창에서 같은 항목을 변경했어요. 현재 입력을 사본으로 저장할 수 있어요.';
+
+/** Compare against the opening snapshot inside the vault write queue, including field deletions. */
+function mergeManual(input: ManualItemInput, current: LocalCartridge, base: ManualBase): ManualItemInput {
+	if (isTrashedItem(current) || itemKind(current) !== input.kind) throw new VaultError(MANUAL_CONFLICT);
+	const pick = <T>(before: T, stored: T, typed: T): T => {
+		const a = JSON.stringify(before), b = JSON.stringify(stored), c = JSON.stringify(typed);
+		if (a === c) return stored;
+		if (a !== b && b !== c) throw new VaultError(MANUAL_CONFLICT);
+		return typed;
+	};
+	const vaultId = pick(base.vaultId ?? DEFAULT_VAULT_ID, itemVaultId(current), input.vaultId ?? DEFAULT_VAULT_ID);
+	const name = pick(base.name, current.name, input.name ?? base.name);
+	if (input.kind === 'persona' && input.persona && current.persona && base.persona) {
+		const a = base.persona, b = current.persona, c = input.persona;
+		return { ...input, vaultId, name, persona: {
+			personaName: pick(a.personaName, b.personaName, c.personaName),
+			appearance: pick(a.appearance, b.appearance, c.appearance),
+			personality: pick(a.personality, b.personality, c.personality),
+			background: pick(a.background, b.background, c.background),
+			extra: pick(a.extra, b.extra, c.extra),
+			tags: pick(a.tags ?? [], b.tags ?? [], c.tags ?? []),
+		} };
+	}
+	if (input.kind === 'usernote' && input.usernote && current.usernote && base.usernote) {
+		const a = base.usernote, b = current.usernote, c = input.usernote;
+		const condition = (note: UserNoteData) => ({ applyScope: note.applyScope ?? 'always', keywords: note.keywords ?? [] });
+		return { ...input, vaultId, name, usernote: {
+			title: pick(a.title, b.title, c.title),
+			content: pick(a.content, b.content, c.content),
+			...pick(condition(a), condition(b), condition(c)),
+			tags: pick(a.tags ?? [], b.tags ?? [], c.tags ?? []),
+		} };
+	}
+	throw new VaultError(MANUAL_CONFLICT);
+}
+
 export interface ManualItemInput {
+	base?: ManualBase;
 	id?: string;
 	kind: 'persona' | 'usernote';
 	vaultId?: string;
@@ -985,7 +1025,8 @@ export class LocalVault {
 		return this.runExclusive(async () => {
 			const stamp = this.now().toISOString();
 			const existing = input.id ? await this.get(input.id) : null;
-			if (input.id && !existing) throw new VaultError('수정할 항목을 찾지 못했어요.');
+			if (input.id && !existing) throw new VaultError(input.base ? MANUAL_CONFLICT : '수정할 항목을 찾지 못했어요.');
+			if (input.base && existing) input = mergeManual(input, existing, input.base);
 
 			const targetVaultId =
 				input.vaultId && VAULT_ID_PATTERN.test(input.vaultId) && input.vaultId !== DEFAULT_VAULT_ID && input.vaultId !== TRASH_VAULT_ID

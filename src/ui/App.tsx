@@ -1,5 +1,5 @@
 /** The extension UI: one tree for the popup and the side panel. Screens are hookless; this file subscribes. */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useCartEditorDom } from './cartEditorDom';
 import type { UiController } from './controller';
 import type { HeaderMenu, UiState } from './state';
@@ -7,6 +7,7 @@ import { Account } from './views/Account';
 import { FillCard } from './views/FillCard';
 import { FirstUseAck } from './views/FirstUseAck';
 import { Home } from './views/Home';
+import { InlineSettings } from './views/InlineSettings';
 import { Intro } from './views/Intro';
 import { Picker } from './views/Picker';
 import { SaveDone } from './views/SaveDone';
@@ -69,6 +70,7 @@ export function ScreenView({ state, ctl }: { state: UiState; ctl: UiController }
 		fill: FillCard,
 		vault: Vault,
 		account: Account,
+		inline: InlineSettings,
 	} as const;
 	const Current = screens[state.screen];
 	const panelDetail =
@@ -94,10 +96,29 @@ export function App({ ctl }: { ctl: UiController }) {
 	const state = useSyncExternalStore(ctl.subscribe, ctl.getState);
 	const { openMenu, menuId } = state.vaultUi;
 	useCartEditorDom(ctl, state.vaultUi.cartEditor);
+	const panelOpen = state.layout === 'panel' && state.screen === 'vault' &&
+		Boolean(state.vaultUi.panelDetailOpen || state.vaultUi.editor || state.vaultUi.cartEditor || state.vaultUi.historyOpen);
+	const previousPanel = useRef(false);
+	useEffect(() => {
+		if (panelOpen && !previousPanel.current) {
+			document.querySelector<HTMLElement>('.pane-detail button:not(:disabled)')?.focus({ preventScroll: true });
+		} else if (!panelOpen && previousPanel.current && state.screen === 'vault') {
+			document.querySelector<HTMLElement>('.pane-list .sel .vrow-hit')?.focus({ preventScroll: true });
+		}
+		previousPanel.current = panelOpen;
+	}, [panelOpen, state.screen]);
 
 	useEffect(() => {
 		void ctl.init();
-		return ctl.getState().layout === 'panel' ? ctl.watchActiveTab() : undefined;
+		const stopVault = ctl.watchVault();
+		if (ctl.getState().layout !== 'panel') return stopVault;
+		const stopTab = ctl.watchActiveTab();
+		const stopOpenItem = ctl.watchOpenItem();
+		return () => {
+			stopVault();
+			stopTab();
+			stopOpenItem();
+		};
 	}, [ctl]);
 
 	useEffect(() => {

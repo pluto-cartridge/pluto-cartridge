@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { createChromeBridge, downloadText, type ChromeUiApi } from './bridge';
 import { UiController } from './controller';
-import type { Layout } from './state';
+import type { Layout, ItemEditorDraft } from './state';
 
 declare const chrome: ChromeUiApi;
 
@@ -20,6 +20,16 @@ export async function mountApp(layout: Layout, initialSelectedId?: string | null
 		},
 		download: downloadText,
 	});
-	const ctl = new UiController({ bridge, layout, initialSelectedId });
+	const token = new URLSearchParams(location.search).get('draft');
+	let draft: ItemEditorDraft | undefined;
+	if (layout === 'window' && token && /^[a-f0-9-]{36}$/.test(token) && chrome.storage.session) {
+		const key = 'manual:' + token;
+		draft = (await chrome.storage.session.get(key))[key] as ItemEditorDraft | undefined;
+		if (draft) {
+			await chrome.storage.session.remove(key);
+			history.replaceState(null, '', 'popup.html?view=window');
+		}
+	}
+	const ctl = new UiController({ bridge, layout, initialSelectedId, draft });
 	createRoot(host).render(<App ctl={ctl} />);
 }

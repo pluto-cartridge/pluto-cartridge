@@ -15,7 +15,7 @@ describe('remote platform form maps', () => {
 	it('ships only first-party Split map under the current version', () => {
 		expect(PLATFORM_FORM_MAPS.map((map) => map.id)).toEqual(['split']);
 		expect(PLATFORM_FORM_MAPS.every((map) => map.version === PLATFORM_MAPS_VERSION)).toBe(true);
-		expect(PLATFORM_MAPS_VERSION).toBe('2026-12-11.1');
+		expect(PLATFORM_MAPS_VERSION).toBe('2026-12-13.1');
 	});
 
 	it('declares the split-studio/1 lorebook bridge on Split', () => {

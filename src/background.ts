@@ -32,6 +32,7 @@ import {
 } from './koreanAutoDetectStore';
 import {
 	LocalVault,
+	VAULT_INDEX_KEY,
 	VaultError,
 	cartridgeSyncFingerprint,
 	isTrashedItem,
@@ -42,6 +43,28 @@ import {
 	type VaultStorage,
 	type VaultWriteResult,
 } from './localVault';
+import { InlineHub, type InlinePortLike } from './inlineHub';
+import { InlineSaveHub, type SaveStage, type SaveStageStore } from './inlineSaveHub';
+import { openPanelOrTab } from './openVault';
+import { OPEN_ITEM_PREF } from './inlineSaveProtocol';
+import type {
+	InlineConfig,
+	InlineFillSource,
+	InlineListField,
+	InlineListRow,
+	InlineLoreCartridge,
+	InlineLoreSignature,
+} from './inlineProtocol';
+import { listRows, loreCartridges } from './inlineRows';
+import {
+	INLINE_PROMPT_MESSAGE,
+	InlineSites,
+	INLINE_SETTINGS_KEY,
+	inlineOriginFromUrl,
+	readInlineSettings,
+	type InlineChromeApi,
+	type InlineSignalMessage,
+} from './inlineSites';
 import { isPageFormChangedMessage, type ExtensionRequest, type ExtensionResponse, type VaultSyncResult } from './messages';
 import { cartridgeLorebookEntries } from './lorebookBridge';
 import type { PageRunnerCommand, PageRunnerResponse } from './pageRunner';
@@ -65,8 +88,11 @@ interface ChromeApiLike {
 		local: VaultStorage;
 		sync: StorageLike;
 		session?: SessionTokenStorage;
+		onChanged?: { addListener(listener: (changes: Record<string, unknown>, area: string) => void): void };
 	};
+	sidePanel?: { open(options: { windowId: number }): Promise<void> };
 	tabs: {
+		create(options: { url: string }): Promise<unknown>;
 		query(queryInfo: { active: boolean; currentWindow: boolean }): Promise<ChromeTabLike[]>;
 		onUpdated?: {
 			addListener(listener: (tabId: number, changeInfo: { status?: string; url?: string }, tab: ChromeTabLike) => void): void;
@@ -84,7 +110,11 @@ interface ChromeApiLike {
 		}): Promise<Array<{ result?: Result }>>;
 	};
 	runtime: {
+		getURL(path: string): string;
 		id?: string;
+		onStartup?: { addListener(listener: () => void): void };
+		onInstalled?: { addListener(listener: () => void): void };
+		onConnect?: { addListener(listener: (port: InlinePortLike) => void): void };
 		onMessage: {
 			addListener(
 				listener: (
@@ -99,19 +129,32 @@ interface ChromeApiLike {
 
 declare const chrome: ChromeApiLike;
 
+/** The extension's own UI pages: the popup (also opened as a full tab, `?view=window`) and the side panel. */
+const TRUSTED_UI_PAGES: ReadonlySet<string> = new Set(['/popup.html', '/sidepanel.html']);
+
 /**
- * Only accept runtime messages from this extension's own UI pages (popup or side panel), never from web pages or
- * injected tab contexts.
+ * Only accept runtime messages from this extension's own UI pages (popup or side panel), never from web pages,
+ * injected tab contexts or the in-page list frame (an extension page inside a site, which speaks only over its port).
+ * A sender with a tab is one of those pages only when it is the tab's top document.
  */
 export function isTrustedExtensionSender(sender: unknown, runtimeId: string | undefined): boolean {
 	if (!sender || typeof sender !== 'object' || !runtimeId) return false;
-	const candidate = sender as { id?: unknown; tab?: unknown; url?: unknown };
+	const candidate = sender as { id?: unknown; tab?: unknown; url?: unknown; frameId?: unknown };
 	if (candidate.id !== runtimeId) return false;
-	if (candidate.tab !== undefined) return false;
-	if (typeof candidate.url === 'string' && !candidate.url.startsWith(`chrome-extension://${runtimeId}/`)) {
-		return false;
+	if (candidate.url !== undefined && typeof candidate.url !== 'string') return false;
+	const page = typeof candidate.url === 'string' ? extensionPagePath(candidate.url, runtimeId) : null;
+	if (typeof candidate.url === 'string' && page === null) return false;
+	if (candidate.tab === undefined) return true;
+	return candidate.frameId === 0 && page !== null && TRUSTED_UI_PAGES.has(page);
+}
+
+function extensionPagePath(url: string, runtimeId: string): string | null {
+	try {
+		const parsed = new URL(url);
+		return parsed.protocol === 'chrome-extension:' && parsed.host === runtimeId ? parsed.pathname : null;
+	} catch {
+		return null;
 	}
-	return true;
 }
 
 function getStorage(): VaultStorage {
@@ -339,6 +382,10 @@ export interface MessageHandlerDeps {
 	loadMaps?: (options: LoadPlatformMapsOptions) => Promise<LoadedPlatformMaps>;
 	sleep?: (ms: number) => Promise<void>;
 	now?: () => number;
+	/** The in-page icon's switches and paused sites. */
+	inlineSites?: InlineSites;
+	/** The ports of pages that run the in-page icon. */
+	inlineHub?: InlineHub;
 }
 
 const MAX_RATE_LIMIT_WAIT_SECONDS = 90;
@@ -708,10 +755,15 @@ export function createMessageHandler(deps: MessageHandlerDeps): (request: Extens
 			}
 
 			case 'MOUNT_LOREBOOK_PICKER': {
-				const loaded = await maps(config);
-				const savedAutoMappingsByScope = toSlotsByScope(await loadAutoDetectMappings(storage));
 				const entries = cartridgeLorebookEntries(request.spec);
 				const active = deps.getActiveTab ? await deps.getActiveTab().catch(() => null) : null;
+				// Where the field icon runs, its lorebook list takes over: the page focuses the editor and opens the list.
+				if (active && deps.inlineHub?.has(active.tabId) && (await deps.inlineHub.focusLorebook(active.tabId))) {
+					await clearArmedPickerTab(deps.sessionStorage, active.tabId);
+					return { ok: true, pickerMounted: false, inlineList: true, remaining: entries.length, total: entries.length, reloadPersistent: false };
+				}
+				const loaded = await maps(config);
+				const savedAutoMappingsByScope = toSlotsByScope(await loadAutoDetectMappings(storage));
 				const cmd: PageRunnerCommand = {
 					action: 'mountLorebookPicker',
 					maps: loaded.platforms,
@@ -1044,13 +1096,73 @@ export function createMessageHandler(deps: MessageHandlerDeps): (request: Extens
 					};
 				}
 			}
+
+			case 'GET_INLINE_STATE':
+			case 'SET_INLINE_ENABLED':
+			case 'RESUME_SAVE_PROMPTS':
+			case 'SET_INLINE_SITE_PAUSED':
+			case 'SET_INLINE_AUTO_OPEN':
+				return handleInlineRequest(deps.inlineSites, request);
+
+			case 'INLINE_FILL': {
+				if (!deps.inlineHub) return { ok: false, error: '이 브라우저에서는 칸 옆 아이콘을 쓸 수 없어요.' };
+				const filled = await deps.inlineHub.fill({
+					tabId: request.tabId,
+					cartridgeId: request.cartridgeId,
+					scope: request.scope,
+					fieldKey: request.fieldKey ?? null,
+				});
+				return filled.ok ? { ok: true, inlineFilled: { name: filled.name, report: filled.report } } : filled;
+			}
 		}
 	};
 }
 
+type InlineRequest = Extract<
+	ExtensionRequest,
+	{ type: 'GET_INLINE_STATE' | 'SET_INLINE_ENABLED' | 'RESUME_SAVE_PROMPTS' | 'SET_INLINE_SITE_PAUSED' | 'SET_INLINE_AUTO_OPEN' }
+>;
+
+async function handleInlineRequest(sites: InlineSites | undefined, request: InlineRequest): Promise<ExtensionResponse> {
+	if (!sites) return { ok: false, error: '이 브라우저에서는 칸 옆 아이콘을 쓸 수 없어요.' };
+	try {
+		switch (request.type) {
+			case 'GET_INLINE_STATE':
+				break;
+			case 'SET_INLINE_ENABLED':
+				await sites.setEnabled(request.enabled);
+				break;
+			case 'RESUME_SAVE_PROMPTS':
+			case 'SET_INLINE_SITE_PAUSED': {
+				const origin = inlineOriginFromUrl(request.origin);
+				if (!origin) return { ok: false, error: '웹 페이지 주소에서만 켤 수 있어요.' };
+				if (request.type === 'RESUME_SAVE_PROMPTS') await sites.setNoAsk(origin, false);
+				else await sites.setPaused(origin, request.paused);
+				break;
+			}
+			case 'SET_INLINE_AUTO_OPEN':
+				await sites.setAutoOpen(request.autoOpen);
+				break;
+		}
+		return { ok: true, inline: await sites.state() };
+	} catch (error) {
+		return { ok: false, error: errorMessage(error, '칸 옆 아이콘 설정을 바꾸지 못했어요.') };
+	}
+}
+
 if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
 	const bgStorage = getStorage();
+	// The vault never reaches page-side scripts: the inline content script asks the worker for what it may show.
+	void (chrome.storage.local as { setAccessLevel?(options: { accessLevel: 'TRUSTED_CONTEXTS' }): Promise<void> })
+		.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
+		?.catch(() => undefined);
+	const inlineSites = chromeInlineSites();
+	const saveStages = sessionSaveStages(chrome.storage.session);
+	const inlineSave = inlineSites ? chromeInlineSave(bgStorage, inlineSites, saveStages) : undefined;
+	const inlineHub = inlineSites ? chromeInlineHub(bgStorage, inlineSites, inlineSave) : undefined;
 	const handleExtensionMessage = createMessageHandler({
+		inlineSites,
+		inlineHub,
 		storage: bgStorage,
 		syncStorage: {
 			get: (keys) => chrome.storage.sync.get(keys),
@@ -1085,8 +1197,138 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
 			sessionStorage: chrome.storage.session,
 			runInTab,
 		});
+		// A save on the previous page waits to be offered on this one.
+		void inlineSave?.onTabLoaded(tabId).catch(() => undefined);
 	});
 	chrome.tabs?.onRemoved?.addListener((tabId) => {
 		void handleArmedTabRemoved(tabId, chrome.storage.session);
+		void saveStages.delete(tabId).catch(() => undefined);
 	});
+	if (inlineSites) {
+		chrome.runtime.onStartup?.addListener(() => void inlineSites.migrate().catch(() => undefined));
+		chrome.runtime.onInstalled?.addListener(
+			() =>
+				void inlineSites
+					.migrate()
+					.then(() => inlineSites.injectOpenTabs())
+					.catch(() => undefined),
+		);
+	}
+	if (inlineHub) {
+		chrome.runtime.onConnect?.addListener((port) => void inlineHub.accept(port).catch(() => port.disconnect()));
+		// A page learns of a new switch value or an emptied vault at once; nothing it is sent names a cartridge.
+		chrome.storage.onChanged?.addListener((changes, area) => {
+			if (area !== 'local' || !(VAULT_INDEX_KEY in changes || INLINE_SETTINGS_KEY in changes)) return;
+			void inlineHub.refreshConfig().catch(() => undefined);
+		});
+	}
+}
+
+/**
+ * The in-page icon's ports, with the config every page is sent (public maps, the switch and the vault's size) and the
+ * rows only the list frame is sent.
+ */
+function chromeInlineHub(storage: VaultStorage, sites: InlineSites, save: InlineSaveHub | undefined): InlineHub {
+	const vault = new LocalVault(storage);
+	const platformMaps = async () => (await loadPlatformMaps({ apiOrigin: (await loadExtensionConfig(storage)).apiOrigin, storage })).platforms;
+	const cartridges = async () => (await vault.list()).filter((item) => itemKind(item) === 'cartridge' && !isTrashedItem(item));
+	const config = async (): Promise<InlineConfig> => {
+		const [maps, mappings, settings, items] = await Promise.all([
+			platformMaps(),
+			loadAutoDetectMappings(storage),
+			readInlineSettings(storage),
+			cartridges(),
+		]);
+		return {
+			maps,
+			savedAutoMappingsByScope: toSlotsByScope(mappings),
+			autoOpen: settings.autoOpen,
+			cartridges: items.length,
+		};
+	};
+	const rows = async (field: InlineListField, source: InlineFillSource, boxes?: import('./inlineProtocol').InlineBox[]): Promise<InlineListRow[]> => {
+		const [maps, items] = await Promise.all([platformMaps(), cartridges()]);
+		const loaded = await Promise.all(items.map((item) => vault.get(item.id)));
+		return listRows({ cartridges: loaded.filter((item): item is LocalCartridge => item !== null), maps, field, source, boxes });
+	};
+	const loreRows = async (onPage: InlineLoreSignature[]): Promise<InlineLoreCartridge[]> => {
+		const loaded = await Promise.all((await cartridges()).map((item) => vault.get(item.id)));
+		const sources = loaded
+			.filter((item): item is LocalCartridge => item !== null)
+			.map((item) => ({ id: item.id, name: item.name, entries: cartridgeLorebookEntries(localCartridgeToSpec(item)) }));
+		return loreCartridges(sources, onPage);
+	};
+	return new InlineHub({ runtimeId: chrome.runtime.id, storage, config, vault, rows, loreRows, sites, openPanel: chromeOpenPanel, save });
+}
+
+function chromeOpenPanel(windowId: number | null, selectedId?: string): Promise<void> {
+	return openPanelOrTab(chrome, windowId, selectedId);
+}
+
+const SAVE_STAGE_PREFIX = 'pluto_inline_stage_';
+
+/** Staged forms per tab in session storage: they outlive a page that navigates and the worker going to sleep. */
+function sessionSaveStages(session: SessionTokenStorage | undefined): SaveStageStore {
+	const store = session as unknown as
+		| { get(key: string): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void>; remove(key: string): Promise<void> }
+		| undefined;
+	return {
+		async get(tabId) {
+			if (!store) return null;
+			const value = (await store.get(`${SAVE_STAGE_PREFIX}${tabId}`))[`${SAVE_STAGE_PREFIX}${tabId}`];
+			return value && typeof value === 'object' ? (value as SaveStage) : null;
+		},
+		async set(tabId, stage) {
+			await store?.set({ [`${SAVE_STAGE_PREFIX}${tabId}`]: stage });
+		},
+		async delete(tabId) {
+			await store?.remove(`${SAVE_STAGE_PREFIX}${tabId}`);
+		},
+	};
+}
+
+/** The save prompt's background end over the vault, the settings and the tabs. */
+function chromeInlineSave(storage: VaultStorage, sites: InlineSites, stages: SaveStageStore): InlineSaveHub {
+	const vault = new LocalVault(storage);
+	return new InlineSaveHub({
+		runtimeId: chrome.runtime.id,
+		storage,
+		stages,
+		async candidates() {
+			const items = (await vault.list()).filter((item) => itemKind(item) === 'cartridge' && !isTrashedItem(item));
+			const loaded = await Promise.all(items.map((item) => vault.get(item.id)));
+			return loaded
+				.filter((item): item is LocalCartridge => item !== null)
+				.map((item) => ({
+					id: item.id,
+					name: item.name,
+					...(item.websites ? { websites: item.websites } : {}),
+					...(item.sourceUrl ? { sourceUrl: item.sourceUrl } : {}),
+					fields: item.fields,
+				}));
+		},
+		async save(payload, cartridgeId) {
+			const saved = await vault.saveCapture(payload, cartridgeId ?? undefined);
+			return { id: saved.cartridge.id };
+		},
+		async rename(id, name) {
+			await vault.rename(id, name);
+		},
+		setNoAsk: (origin) => sites.setNoAsk(origin, true),
+		async openItem(id, windowId, opened) {
+			await storage.set({ [OPEN_ITEM_PREF]: { id, at: Date.now() } });
+			if (!opened) await chromeOpenPanel(windowId, id);
+		},
+		async signal(tabId) {
+			const message: InlineSignalMessage = { type: INLINE_PROMPT_MESSAGE, origin: null };
+			await (chrome.tabs as unknown as { sendMessage(tabId: number, message: unknown): Promise<unknown> }).sendMessage(tabId, message);
+		},
+	});
+}
+
+/** The icon's settings over the real chrome APIs. */
+function chromeInlineSites(): InlineSites | undefined {
+	const { scripting, tabs } = chrome as unknown as Partial<InlineChromeApi>;
+	if (!scripting || !tabs?.sendMessage) return undefined;
+	return new InlineSites({ storage: getStorage(), scripting, tabs });
 }

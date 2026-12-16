@@ -9,7 +9,7 @@ import { SPLIT_LIMITS } from '../split-limits';
 import type { ExtensionPlatformId, PlatformFormMap } from './types';
 
 /** Bump when any selector or field rule changes; the extension re-fetches on the next hour. */
-export const PLATFORM_MAPS_VERSION = '2026-12-11.1';
+export const PLATFORM_MAPS_VERSION = '2026-12-13.1';
 
 /**
  * Host or path glob: `*` matches any run of characters, everything else is literal. `*.example.com` does not match the
@@ -157,7 +157,12 @@ const SPLIT_FORM_MAP: PlatformFormMap = {
 				{
 					key: 'lorebooks',
 					label: '로어북',
-					selectors: ['[data-testid="lorebook"]', 'section[aria-label*="로어북"]', '[class*="lorebook"]'],
+					selectors: [
+						'[data-testid="character-lorebook-entries"]',
+						'[data-testid="lorebook"]',
+						'section[aria-label*="로어북"]',
+						'[class*="lorebook"]',
+					],
 					kind: 'lorebook',
 					bridge: 'split-studio/1',
 				},

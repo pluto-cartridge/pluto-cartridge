@@ -8,6 +8,7 @@ import {
 	itemKind,
 	itemVaultId,
 	TRASH_VAULT_ID,
+	type ManualBase,
 	type LocalCartridge,
 	type LocalCartridgeSummary,
 	type LocalVaultFolder,
@@ -27,10 +28,12 @@ import type {
 import { INITIAL_ACCOUNT, type AccountState } from './account';
 import { buildFillPlan, type FillChoice, type FillPlan } from './fillPlan';
 import type { FillOutcome } from './fillResult';
+import { OPEN_ITEM_PREF } from '../inlineSaveProtocol';
+import type { InlineStateView } from '../inlineSites';
 import type { AccountHint } from './nudges';
 
 export type Layout = 'popup' | 'panel' | 'window';
-export type Screen = 'intro' | 'ack' | 'home' | 'save' | 'saved' | 'picker' | 'fill' | 'vault' | 'account';
+export type Screen = 'intro' | 'ack' | 'home' | 'save' | 'saved' | 'picker' | 'fill' | 'vault' | 'account' | 'inline';
 
 export const PREF_ONBOARDED = 'pluto_ui_onboarded_v1';
 /** The one-time first-use confirmation; local to this browser, never synced or exported. */
@@ -56,6 +59,10 @@ export const PREF_LAST_SAVE = 'pluto_ui_last_save_v1';
 /** A nudge a Fill earned after the popup closed; shown on the next open. */
 export const PREF_PENDING_NUDGE = 'pluto_ui_pending_nudge_v1';
 export const PREF_NUDGE_SNOOZE = 'pluto_ui_nudge_snooze_v1';
+/** The cartridge the in-page save prompt's 열기 asked for: `{ id, at }` (ms), read once by the next panel. */
+export const PREF_OPEN_ITEM = OPEN_ITEM_PREF;
+/** How long 열기's request stays good for the panel it opened. */
+export const OPEN_ITEM_TTL_MS = 15_000;
 /** When this browser last sent its vault to Pluto (ms). */
 export const PREF_LAST_SYNC = 'pluto_ui_last_sync_v1';
 
@@ -119,6 +126,7 @@ export type HeaderMenu = 'drawer' | 'vault' | 'quick' | 'type' | 'sort' | 'detai
 export type ItemEditorDraft =
 	| {
 			mode: 'create' | 'edit';
+			base?: ManualBase;
 			kind: 'persona';
 			id: string | null;
 			vaultId: string;
@@ -134,6 +142,7 @@ export type ItemEditorDraft =
 	  }
 	| {
 			mode: 'create' | 'edit';
+			base?: ManualBase;
 			kind: 'usernote';
 			id: string | null;
 			vaultId: string;
@@ -239,7 +248,17 @@ export interface UiState {
 	fill: FillState;
 	vaultUi: VaultUiState;
 	account: AccountState;
+	inline: InlineUiState;
 }
+
+/** The in-page field icon's sites and switch, as the background reports them. */
+export interface InlineUiState {
+	view: InlineStateView | null;
+	busy: boolean;
+	error: string | null;
+}
+
+export const INITIAL_INLINE: InlineUiState = { view: null, busy: false, error: null };
 
 export const EMPTY_FILL: FillState = {
 	cartridge: null,
@@ -311,6 +330,7 @@ export function initialState(layout: Layout): UiState {
 		fill: EMPTY_FILL,
 		vaultUi: EMPTY_VAULT_UI,
 		account: INITIAL_ACCOUNT,
+		inline: INITIAL_INLINE,
 	};
 }
 

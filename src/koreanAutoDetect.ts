@@ -27,6 +27,9 @@ export const AUTO_DETECT_SLOTS = [
 	'example_output',
 	'start_title',
 	'start_detail',
+	'creator_comment',
+	'character_profile',
+	'response_rules',
 ] as const;
 
 export type AutoDetectSlot = (typeof AUTO_DETECT_SLOTS)[number];
@@ -46,6 +49,9 @@ export const AUTO_DETECT_SLOT_LABELS: Record<AutoDetectSlot, string> = {
 	example_output: '예시 대화 · 캐릭터',
 	start_title: '시작 상황 이름',
 	start_detail: '시작 상황',
+	creator_comment: '작가 코멘트',
+	character_profile: '인물 설정',
+	response_rules: '응답 규칙',
 };
 
 export interface CandidateFeatures {
@@ -74,6 +80,8 @@ export interface CandidateFeatures {
 	hasTokenHint: boolean;
 	rowsHint: number | null;
 	inStartSubPanel: boolean;
+	/** Unlabelled fields can be resolved only with corroborating adjacent controls. */
+	groupSlot?: AutoDetectSlot;
 	isGenericStartTitle: boolean;
 	/** Which side of an example-chat pair (a user line and a character line under one 예시 대화 heading) this box is. */
 	exampleRole: 'user' | 'char' | null;
@@ -85,6 +93,7 @@ export interface DetectedSlotMatch {
 	candidateIndex: number;
 	slot: AutoDetectSlot;
 	suggestedSlot: AutoDetectSlot | null;
+	privateScene?: boolean;
 	score: number;
 	runnerUpSlot: AutoDetectSlot | null;
 	runnerUpScore: number;
@@ -206,7 +215,7 @@ const EXCLUDE_SEARCH_AUTH_CHAT_RE =
 	/(?:검색|search|필터|filter|찾기|비밀번호|password|패스워드|이메일|e-mail|email|로그인|login|sign[\s-]?in|sign[\s-]?up|회원가입|아이디|user[\s_-]?id|인증번호|otp|댓글|comment|메시지\s*입력|채팅\s*입력|에이전트와\s*함께|수령인|배송지|우편번호|상세\s*주소|전화번호|휴대폰|결제|카드\s*번호|쿠폰)/i;
 
 const EXCLUDE_AUXILIARY_SUBITEM_RE =
-	/(?:추천\s*답변|reply\s*suggestion|선택지|커맨드|단축어|슬래시|jsx\s*코드|컴포넌트\s*코드|프리뷰\s*태그|상황,\s*등장인물\s*등|나레이션|작가\s*코멘트|상세\s*정보\s*\(\s*ai에\s*영향을\s*주지|인트로(?:의)?\s*제목|인트로(?:에만|에서만)\s*적용|\b(?:opening|intro)\s*(?:title|name)\b|히든\s*프롬프트|추가\s*프롬프트|보조\s*프롬프트|서브\s*프롬프트|모델별\s*프롬프트|시작\s*(?:설정|상황)에만\s*적용|(?:이\s*)?(?:설정집|로어북|키워드북)(?:이|의|을|에|\s*안내|\s*프롬프트)|해당\s*인물에\s*대한|이\s*인물과\s*관련된|별명|키워드(?:를)?\s*쉼표|등장인물\s*(?:이름|추가)|스탯\s*이름|엔딩\s*이름|로어북\s*이름|프리셋\s*이름|스킬\s*(?:이름|설명))/i;
+	/(?:추천\s*답변|reply\s*suggestion|선택지|커맨드|단축어|슬래시|jsx\s*코드|컴포넌트\s*코드|프리뷰\s*태그|상황,\s*등장인물\s*등|나레이션|상세\s*정보\s*\(\s*ai에\s*영향을\s*주지|인트로(?:의)?\s*제목|인트로(?:에만|에서만)\s*적용|\b(?:opening|intro)\s*(?:title|name)\b|히든\s*프롬프트|추가\s*프롬프트|보조\s*프롬프트|서브\s*프롬프트|모델별\s*프롬프트|시작\s*(?:설정|상황)에만\s*적용|(?:이\s*)?(?:설정집|로어북|키워드북)(?:이|의|을|에|\s*안내|\s*프롬프트)|해당\s*인물에\s*대한|이\s*인물과\s*관련된|별명|키워드(?:를)?\s*쉼표|등장인물\s*(?:이름|추가)|스탯\s*이름|엔딩\s*이름|로어북\s*이름|프리셋\s*이름|스킬\s*(?:이름|설명))/i;
 
 const EXCLUDE_SHORT_EXAMPLE_BOX_RE = /(?:입력\s*예시|출력\s*예시|예시\s*데이터)/i;
 
@@ -230,6 +239,8 @@ const EXAMPLE_CHAR_ROLE_RE = /(?:\{\{\s*char\s*\}\}|캐릭터|\bchar(?:acter)?\b
 const EXAMPLE_ROLE_DISQUALIFIER_RE = /(?:이름|제목|소개|설명|프롬프트|설정)/;
 const EXAMPLE_GROUP_HEADING_TAGS = new Set(['LEGEND', 'H2', 'H3', 'H4', 'H5', 'P', 'STRONG', 'SPAN', 'LABEL', 'DIV']);
 const EXAMPLE_GROUP_MAX_CONTROLS = 8;
+const CREATOR_COMMENT_RE =
+	/(?:(?:작가|제작자|창작자|크리에이터)\s*(?:의\s*)?(?:코멘트|한\s*마디|메모|노트|말)|creator'?s?\s*(?:comment|note)|author'?s?\s*(?:comment|note))/i;
 const START_TITLE_RE = /(?:(?:시작|첫)\s*(?:상황|설정)\s*(?:이름|제목)|시작상황\s*(?:이름|제목))/i;
 const START_DETAIL_LABEL_RE = /(?:^|\s)(?:첫|시작)\s*상황(?:\s*(?:설명|내용))?(?:\s|$|\*)/i;
 const START_DETAIL_PLACEHOLDER_RE = /(?:첫|시작)\s*상황(?:을|에\s*대해)?\s*(?:입력|작성|적어|써)/i;
@@ -256,6 +267,9 @@ const STRONG_SINGLE_SLOTS = new Set<AutoDetectSlot>([
 	'shortDescription',
 	'playGuide',
 	'description',
+	'creator_comment',
+	'character_profile',
+	'response_rules',
 ]);
 
 /**
@@ -459,6 +473,12 @@ export const AUTO_DETECT_RULES: Record<AutoDetectSlot, readonly SignalRule[]> = 
 
 	characterPrompt: [
 		{
+			weight: 4,
+			source: 'structure',
+			test: f => f.kind === 'textarea' && /\bscenario\s*settings\b/i.test(f.attrText) && /세계관/.test(f.placeholder),
+			reason: 'struct:scenario-world',
+		},
+		{
 			weight: 7.0,
 			source: 'label',
 			pattern: /(?:캐릭터\s*프롬프트|시스템\s*프롬프트|상세\s*(?:프롬프트|설정)|스토리\s*설정|시나리오\s*설정|세계관\s*(?:설정|정보)|인물\s*설정|기본\s*프롬프트|위키\s*본문|프롬프트)/i,
@@ -548,13 +568,13 @@ export const AUTO_DETECT_RULES: Record<AutoDetectSlot, readonly SignalRule[]> = 
 		{
 			weight: 6.0,
 			source: 'placeholder',
-			pattern: /(?:첫\s*(?:인사|메시지|대사|상황)|처음\s*(?:등장할\s*때|대화\s*시작|채팅을\s*시작|보게\s*될\s*메시지)|캐릭터가\s*건네는\s*첫\s*인사|캐릭터의\s*대사)/i,
+			pattern: /(?:첫\s*(?:인사|메시지|대사|상황)|처음\s*(?:시작\s*시\s*보게\s*될\s*메시지|등장할\s*때|대화\s*시작|채팅을\s*시작|보게\s*될\s*메시지)|캐릭터가\s*건네는\s*첫\s*인사|캐릭터의\s*대사)/i,
 			reason: 'placeholder:first-message',
 		},
 		{
 			weight: 4.5,
 			source: 'attr',
-			pattern: /\b(?:first\s*message|initial\s*message|initial\s*action|char\s*greeting|greeting|prologue|opening)\b/i,
+			pattern: /\b(?:first\s*message|initial\s*message|initial\s*action|char\s*greeting\d*|greeting|prologue|opening)\b/i,
 			reason: 'attr:first-message',
 		},
 		{
@@ -759,6 +779,46 @@ export const AUTO_DETECT_RULES: Record<AutoDetectSlot, readonly SignalRule[]> = 
 		EXAMPLE_PAIR_PENALTY,
 		START_SUBPANEL_PENALTY,
 	],
+	character_profile: [
+		{
+			weight: 20,
+			source: 'structure',
+			test: f => f.kind === 'textarea' && /\bchar(?:acter)?\s*profile\d*\b/i.test(f.attrText) &&
+				/외모.*성격/.test(f.placeholder),
+			reason: 'struct:separate-character-profile',
+		},
+	],
+	response_rules: [
+		{
+			weight: 20,
+			source: 'structure',
+			test: f => f.kind === 'textarea' && /\bchar(?:acter)?\s*logic\d*\b/i.test(f.attrText) &&
+				/응답.*규칙/.test(f.placeholder),
+			reason: 'struct:separate-response-rules',
+		},
+	],
+	creator_comment: [
+		{
+			weight: 8.0,
+			source: 'label',
+			pattern: CREATOR_COMMENT_RE,
+			reason: 'label:creator-comment',
+		},
+		{
+			weight: 6.5,
+			source: 'placeholder',
+			pattern: CREATOR_COMMENT_RE,
+			reason: 'placeholder:creator-comment',
+		},
+		{
+			weight: 5.0,
+			source: 'attr',
+			pattern: /\b(?:creator\s*comment|author\s*(?:comment|note))\b/i,
+			reason: 'attr:creator-comment',
+		},
+		EXAMPLE_PAIR_PENALTY,
+		START_SUBPANEL_PENALTY,
+	],
 };
 
 function parsePositiveInt(raw: string | null | undefined): number | null {
@@ -845,7 +905,7 @@ function hasHiddenOrChromeAncestor(doc: DocumentLike, el: ElementLike): boolean 
 	while (cur) {
 		if (cur !== el && CHROME_ANCESTOR_TAGS.has(cur.tagName.toUpperCase())) return true;
 		if (cur.getAttribute('aria-hidden') === 'true') return true;
-		if (cur === el && cur.getAttribute('hidden') !== null) return true;
+		if (cur.getAttribute('hidden') !== null || cur.getAttribute('inert') !== null) return true;
 		if (isHiddenClassOnly(cur)) return true;
 		const style = cur.getAttribute('style');
 		if (style && INLINE_HIDDEN_STYLE.test(style)) return true;
@@ -1020,20 +1080,27 @@ function isStartTabGenericTitle(
 	});
 }
 
-function hasExcludedControlSignal(el: ElementLike, immediateLabel: string): boolean {
-	const placeholder = normalizeText(el.getAttribute('placeholder') ?? el.getAttribute('data-placeholder'));
-	const nonPlaceholderSignal = [
-		el.getAttribute('aria-label'),
-		tokenizeAttr(el.getAttribute('name')),
-		tokenizeAttr(el.getAttribute('id')),
-		immediateLabel,
-	]
-		.filter(Boolean)
-		.join(' ');
+const CREATOR_COMMENT_ALL_RE = new RegExp(CREATOR_COMMENT_RE.source, 'gi');
+
+/** The box's own name as 작가 코멘트 is the creator_comment field, not a reader's comment box or a sub-item. */
+function withoutCreatorComment(text: string): string {
+	return text.replace(CREATOR_COMMENT_ALL_RE, ' ');
+}
+
+function hasExcludedControlSignal(el: ElementLike, immediateLabel: string, groupSlot?: AutoDetectSlot): boolean {
+	const placeholder = withoutCreatorComment(normalizeText(el.getAttribute('placeholder') ?? el.getAttribute('data-placeholder')));
+	const nonPlaceholderSignal = withoutCreatorComment(
+		[el.getAttribute('aria-label'), tokenizeAttr(el.getAttribute('name')), tokenizeAttr(el.getAttribute('id')), immediateLabel]
+			.filter(Boolean)
+			.join(' '),
+	);
 	const quickSignal = [placeholder, nonPlaceholderSignal].filter(Boolean).join(' ');
 
 	if (EXCLUDE_SEARCH_AUTH_CHAT_RE.test(quickSignal)) return true;
-	if (EXCLUDE_AUXILIARY_SUBITEM_RE.test(quickSignal)) return true;
+	if (EXCLUDE_AUXILIARY_SUBITEM_RE.test(nonPlaceholderSignal)) return true;
+	if (groupSlot === 'start_title' && (INTRO_TITLE.test(placeholder) || SCENE_TITLE.test(placeholder))) return false;
+	if (EXCLUDE_AUXILIARY_SUBITEM_RE.test(placeholder)) return true;
+	if (groupSlot === 'example_input' || groupSlot === 'example_output') return false;
 	if (EXCLUDE_SHORT_EXAMPLE_BOX_RE.test(nonPlaceholderSignal)) return true;
 	if (placeholder.length <= 60 && EXCLUDE_SHORT_EXAMPLE_BOX_RE.test(placeholder)) return true;
 	return false;
@@ -1127,7 +1194,9 @@ function inspectSurroundingContext(
 		while (queue.length > 0) {
 			const cur = queue.shift();
 			if (!cur) continue;
-			if (cur === el || isContentEditableElement(cur)) continue;
+			if (cur === el || isContentEditableElement(cur) || cur.getAttribute('hidden') !== null ||
+				cur.getAttribute('inert') !== null || cur.getAttribute('aria-hidden') === 'true' ||
+				isHiddenClassOnly(cur) || INLINE_HIDDEN_STYLE.test(cur.getAttribute('style') ?? '')) continue;
 			const tag = cur.tagName.toUpperCase();
 			if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'ASIDE') continue;
 
@@ -1212,12 +1281,182 @@ export function collectVisibleTextControls(doc: DocumentLike): ElementLike[] {
 	return unique;
 }
 
-export function collectEditableCandidates(doc: DocumentLike): ElementLike[] {
-	return collectVisibleTextControls(doc).filter((el) => {
-		if (isInsideSubEntityRepeater(el)) return false;
+/** The lorebook's own title, alone or with its count ("로어북", "로어북 3 / 500"); "로어북 편집" titles a whole page. */
+const LOREBOOK_SECTION_TITLE_RE = /^(?:로어북|설정집|키워드북|lorebook|world\s*info)(?:\s*[(\[]?\s*\d[\d,\s/개)\]]*)?$/i;
+const SECTION_TITLE_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LEGEND', 'LABEL', 'STRONG', 'SPAN', 'P']);
+const SECTION_TITLE_MAX = 16;
+
+/** A short title-like child (a heading, or a leaf label one level down), or '' for anything else. */
+function sectionTitleText(node: ElementLike, depth = 0): string {
+	const tag = node.tagName.toUpperCase();
+	if (SECTION_TITLE_TAGS.has(tag) || isShortLeafLabelDiv(node)) {
+		const text = normalizeText(node.textContent);
+		if (text.length > 0 && text.length <= SECTION_TITLE_MAX) return text;
+	}
+	if (depth > 0 || tag !== 'DIV') return '';
+	const firstChild = node.children?.[0];
+	return firstChild ? sectionTitleText(firstChild, depth + 1) : '';
+}
+
+const TEXT_BOX_SELECTOR = 'input, textarea, [contenteditable="true"]';
+const HEADING_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LEGEND']);
+
+function isHeading(node: ElementLike): boolean {
+	return HEADING_TAGS.has(node.tagName.toUpperCase()) || node.getAttribute('role') === 'heading';
+}
+
+/** A card's own title: a heading, or a head row that starts with one ("작가 코멘트" beside its count). */
+function isCardHeading(node: ElementLike): boolean {
+	if (isHeading(node)) return true;
+	const firstChild = node.children?.[0];
+	return node.tagName.toUpperCase() === 'DIV' && !!firstChild && isHeading(firstChild);
+}
+
+function visibleBoxCount(doc: DocumentLike, node: ElementLike): number {
+	return Array.from(node.querySelectorAll?.(TEXT_BOX_SELECTOR) ?? []).filter((box) => isVisibleTextControl(doc, box)).length;
+}
+
+/**
+ * A box inside a section titled or labelled as the lorebook (its heading, its aria-label, or the tab that names its
+ * panel): the entry's own name, keywords and content, never the character's. The nearest title decides: a sibling
+ * card (anything holding boxes of its own) is never a title, and a one-box card titled as something else (작가 코멘트
+ * below the lorebook card, in a view or tab that may itself be named 로어북) keeps its box out of the lorebook.
+ */
+function isInsideLorebookSection(doc: DocumentLike, el: ElementLike): boolean {
+	let branch = el;
+	for (let cur = el.parentElement, depth = 0; cur && depth < 8; branch = cur, cur = cur.parentElement, depth += 1) {
+		const tag = cur.tagName.toUpperCase();
+		if (tag === 'BODY' || tag === 'HTML' || tag === 'FORM') break;
+		const children = Array.from(cur.children ?? []);
+		const at = children.indexOf(branch);
+		for (const child of children.slice(0, at < 0 ? children.length : at).reverse()) {
+			if (child.querySelector?.(TEXT_BOX_SELECTOR)) continue;
+			const title = sectionTitleText(child);
+			if (!title) continue;
+			if (LOREBOOK_SECTION_TITLE_RE.test(title)) return true;
+			if ((isCardHeading(child) || CREATOR_COMMENT_RE.test(title)) && visibleBoxCount(doc, cur) === 1) return false;
+		}
+		const named = [cur.getAttribute('aria-label')];
+		const labelledBy = cur.getAttribute('aria-labelledby');
+		if (labelledBy) {
+			for (const id of labelledBy.split(/\s+/).filter(Boolean)) {
+				named.push(doc.querySelector(`[id="${id.replace(/["\\]/g, '')}"]`)?.textContent ?? null);
+			}
+		}
+		if (named.some((text) => LOREBOOK_SECTION_TITLE_RE.test(normalizeText(text)))) return true;
+	}
+	return false;
+}
+
+// A generic AI draft hint is shared by private prompts and public prologues.
+// Only a unique pair of example boxes or a complete opening group distinguishes them.
+const DRAFT_HINT = /자동\s*생성.*프롬프트.*초안/i;
+const EXAMPLE_INPUT = /^입력\s*예시$/;
+const EXAMPLE_OUTPUT = /^출력\s*예시$/;
+const SCENE_TITLE = /^상황,\s*등장인물\s*등$/;
+const SCENE_BODY = /사용자.*역할.*등장인물.*관계.*세계관/;
+const INTRO_TITLE = /^인트로(?:의)?\s*제목/;
+
+function groupSlots(doc: DocumentLike, controls: ElementLike[]): Map<ElementLike, AutoDetectSlot> {
+	const groups = new Map<ElementLike, ElementLike[]>();
+	const slots = new Map<ElementLike, AutoDetectSlot>();
+	for (const el of controls) {
+		let group = el.parentElement;
+		while (group && !CONTAINER_BOUNDARY_TAGS.has(group.tagName.toUpperCase())) group = group.parentElement;
+		if (!group) continue;
+		if (!groups.has(group)) groups.set(group, []);
+		groups.get(group)!.push(el);
+	}
+	for (const [group, fields] of groups) {
+		const one = (pattern: RegExp) => {
+			const found = fields.filter(el => pattern.test(normalizeText(el.getAttribute('placeholder') ?? el.getAttribute('data-placeholder'))));
+			return found.length === 1 ? found[0] : undefined;
+		};
+		// A blank editor may lose its hint when populated. Prefer explicit labels;
+		// only consider a paired fallback when the surrounding section gives context.
+		const workTitle = one(/^(?:작품|스토리)\s*(?:명|제목)/);
+		const intro = one(INTRO_TITLE);
+		if (workTitle || intro) {
+			const editors = fields.filter(isContentEditableElement);
+			if (editors.length === 2) {
+				const counts = new Map<ElementLike, number>();
+				for (const field of fields) {
+					for (let node = field.parentElement; node && node !== group; node = node.parentElement) {
+						counts.set(node, (counts.get(node) ?? 0) + 1);
+					}
+				}
+				const pair = editors.map(el => {
+					const ctx = inspectSurroundingContext(doc, el, counts);
+					const hint = normalizeText(el.getAttribute('aria-label') || ctx.labelText || el.getAttribute('data-placeholder'));
+					return { el, hint, limit: ctx.counter?.limit ?? 0 };
+				});
+				const [first, second] = pair;
+				const [brief, full] = first.limit < second.limit ? pair : [second, first];
+				if (workTitle && !intro && editors.every(el => !el.getAttribute('data-language')) &&
+					brief.limit > 0 && brief.limit < full.limit &&
+					(!brief.hint || /한\s*(?:눈|줄|문장)|요약|간단/.test(brief.hint)) &&
+					(!full.hint || /상세.*(?:설명|소개)|공개\s*소개/.test(full.hint))) {
+					slots.set(brief.el, 'shortDescription');
+					slots.set(full.el, 'description');
+				}
+				// A dedicated opening group has a public scene and separate instructions.
+				// Never override the visible labels when the two are reversed.
+				if (intro && !workTitle && first.limit > 0 && first.limit === second.limit &&
+					editors.every(el => el.getAttribute('data-language') === 'markdown') &&
+					(!first.hint || /처음.*상황|첫\s*(?:메시지|인사)/.test(first.hint)) &&
+					(!second.hint || /추가\s*설정|지침/.test(second.hint))) {
+					slots.set(intro, 'start_title');
+					slots.set(first.el, 'firstMessage');
+				}
+			}
+		}
+		const draft = one(DRAFT_HINT);
+		const input = one(EXAMPLE_INPUT);
+		const output = one(EXAMPLE_OUTPUT);
+		const title = one(SCENE_TITLE);
+		const scene = one(SCENE_BODY);
+		if (draft && fields.length === 3 && input && output && fields.every(el => el.tagName.toUpperCase() === 'TEXTAREA')) {
+			slots.set(draft, 'characterPrompt');
+			slots.set(input, 'example_input');
+			slots.set(output, 'example_output');
+		}
+		if (draft && fields.length === 4 && title && scene && one(/사용자.*가이드/) && !input && !output) {
+			slots.set(draft, 'firstMessage');
+			slots.set(title, 'start_title');
+			slots.set(scene, 'start_detail');
+		}
+		const profile = one(/캐릭터.*외모.*성격/);
+		if (profile && one(/캐릭터\s*검색/) && one(/^나레이션$/)) slots.set(profile, 'character_profile');
+		if (intro && one(/처음\s*등장.*상황/)) slots.set(intro, 'start_title');
+
+		// Ignore repeatable situations unless exactly one editor is explicitly marked as the primary one.
+		const heading = one(START_TITLE_RE);
+		const instructions = one(/배경.*성격.*행동\s*원칙/);
+		if (heading && instructions && one(/시작\s*상황으로.*프롬프트/)) {
+			const primary = Array.from(group.querySelectorAll?.('label') ?? []).filter(label =>
+				!hasHiddenOrChromeAncestor(doc, label) &&
+				/대표\s*시작\s*상황/.test(label.textContent ?? '') && label.querySelector?.('input[type="checkbox"]')?.checked,
+			);
+			if (primary.length === 1) {
+				slots.set(heading, 'start_title');
+				slots.set(instructions, 'start_detail');
+			}
+		}
+	}
+	return slots;
+}
+
+function editableCandidates(doc: DocumentLike, controls: ElementLike[], slots: Map<ElementLike, AutoDetectSlot>): ElementLike[] {
+	return controls.filter((el) => {
+		if (isInsideSubEntityRepeater(el) || isInsideLorebookSection(doc, el)) return false;
 		const immediateLabel = readWrappingOrForLabel(doc, el);
-		return !hasExcludedControlSignal(el, immediateLabel);
+		return !hasExcludedControlSignal(el, immediateLabel, slots.get(el));
 	});
+}
+
+export function collectEditableCandidates(doc: DocumentLike): ElementLike[] {
+	const controls = collectVisibleTextControls(doc);
+	return editableCandidates(doc, controls, groupSlots(doc, controls));
 }
 
 function previousSiblingText(el: ElementLike): string {
@@ -1258,8 +1497,9 @@ function exampleChatRole(el: ElementLike, ownText: string): 'user' | 'char' | nu
 	return null;
 }
 
-export function extractCandidateFeatures(doc: DocumentLike, candidates: readonly ElementLike[]): CandidateFeatures[] {
-	const boundaryControls = new Set<ElementLike>([...collectVisibleTextControls(doc), ...candidates]);
+export function extractCandidateFeatures(doc: DocumentLike, candidates: readonly ElementLike[],
+	controls = collectVisibleTextControls(doc), slots = groupSlots(doc, controls)): CandidateFeatures[] {
+	const boundaryControls = new Set<ElementLike>([...controls, ...candidates]);
 	const candidateCountPerNode = new Map<ElementLike, number>();
 	for (const el of boundaryControls) {
 		for (let cur = el.parentElement; cur; cur = cur.parentElement) {
@@ -1308,7 +1548,9 @@ export function extractCandidateFeatures(doc: DocumentLike, candidates: readonly
 
 		const rowsHint = parsePositiveInt(el.getAttribute('rows'));
 		const combinedLabelAndPlaceholder = normalizeText(`${ctx.labelText} ${placeholder} ${attrText}`);
-		const baseFp = buildBaseFingerprint(el, candidateIndex, placeholder, ctx.labelText);
+		// Identical AI helper text can refer to a public greeting on one step and a private prompt on another.
+		const base = buildBaseFingerprint(el, candidateIndex, placeholder, ctx.labelText);
+		const baseFp = slots.has(el) && DRAFT_HINT.test(placeholder) ? base + ':' + slots.get(el) : base;
 		const seenCount = (usedFingerprints.get(baseFp) ?? 0) + 1;
 		usedFingerprints.set(baseFp, seenCount);
 		const fingerprint = seenCount === 1 ? baseFp : `${baseFp}#${seenCount}`;
@@ -1337,6 +1579,7 @@ export function extractCandidateFeatures(doc: DocumentLike, candidates: readonly
 			currentLength: readCandidateCharLength(el, isEditable),
 			hasTokenHint: ctx.hasTokenHint,
 			rowsHint,
+			groupSlot: slots.get(el),
 			inStartSubPanel: isInsideStartSituationSubPanel(doc, el),
 			isGenericStartTitle: isStartTabGenericTitle(doc, el, ctx.labelText, placeholder, attrText, kind, liveLimit),
 			exampleRole: exampleChatRole(
@@ -1355,6 +1598,10 @@ export function scoreCandidateAllSlots(
 	const result = {} as Record<AutoDetectSlot, { score: number; reasons: string[] }>;
 
 	for (const slot of AUTO_DETECT_SLOTS) {
+		if (features.groupSlot) {
+			result[slot] = { score: features.groupSlot === slot ? 9 : 0, reasons: ['structure:authoring-group'] };
+			continue;
+		}
 		let score = 0;
 		const reasons: string[] = [];
 		for (const rule of AUTO_DETECT_RULES[slot]) {
@@ -1458,8 +1705,10 @@ export function detectKoreanAuthoringForm(
 	doc: DocumentLike,
 	savedSlots?: Readonly<Record<string, AutoDetectSlotChoice>>,
 ): KoreanAutoDetectResult {
-	const candidates = collectEditableCandidates(doc);
-	const featuresList = extractCandidateFeatures(doc, candidates);
+	const controls = collectVisibleTextControls(doc);
+	const slots = groupSlots(doc, controls);
+	const candidates = editableCandidates(doc, controls, slots);
+	const featuresList = extractCandidateFeatures(doc, candidates, controls, slots);
 	const matrix = featuresList.map(scoreCandidateAllSlots);
 
 	const baselinePairs = solveMaxWeightMatching(
@@ -1596,6 +1845,7 @@ export function detectKoreanAuthoringForm(
 			slot: picked.slot,
 			suggestedSlot,
 			score: picked.score,
+			privateScene: f.groupSlot === 'start_detail',
 			runnerUpSlot,
 			runnerUpScore,
 			margin,
@@ -1653,9 +1903,13 @@ export function detectKoreanAuthoringForm(
 	const negativeSignalCount = (allInputSignals.match(new RegExp(PAGE_NEGATIVE_OVERALL_RE.source, 'gi')) ?? []).length;
 
 	const hasRemembered = fixedByCandidate.size > 0;
+	const tagStep = matches.length === 1 && matches[0].slot === 'tags' && maxScore >= 10 &&
+		Array.from(doc.querySelectorAll('button')).some(button =>
+			/^(?:등록하기|캐릭터 등록|작품 게시|공개 설정으로 저장)$/.test(normalizeText(button.textContent)) &&
+			button.getAttribute('hidden') === null && button.getAttribute('disabled') === null);
 	const isLikelyAuthoringPage =
 		negativeSignalCount < 2 &&
-		(hasRemembered ||
+		(hasRemembered || tagStep ||
 			(matches.length >= 2 && maxScore >= 4.5) ||
 			(matches.length === 1 && maxScore >= 6.0 && STRONG_SINGLE_SLOTS.has(matches[0].slot)));
 

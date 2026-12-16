@@ -12,7 +12,7 @@ import {
 } from '../../localVault';
 import { planHasLorebookAssist, planWrites, plannedCollections, plannedLorebook } from '../fillPlan';
 import { formatActivityTime } from '../format';
-import { pageSupported, selectDetailFillPlan, vaultLabel, visibleCartridges } from '../state';
+import { countByVault, pageSupported, selectDetailFillPlan, vaultLabel, visibleCartridges } from '../state';
 import { AutoDetectPanel } from './AutoDetectPanel';
 import { CartridgeEditor } from './CartridgeEditor';
 import { CartridgeFields, TextRow } from './CartridgeFields';
@@ -127,6 +127,8 @@ export function CartridgeDetail({ state, ctl }: ScreenProps) {
 	}
 
 	if (!item) {
+		const total = countByVault(state.vault, state.vaultUi.vaultFilter);
+		const filtered = total > 0 && Boolean(state.vaultUi.query.trim() || state.vaultUi.typeFilter !== 'all');
 		return (
 			<div className="d-scroll">
 				<div className="empty-pane">
@@ -134,20 +136,25 @@ export function CartridgeDetail({ state, ctl }: ScreenProps) {
 						<Icon name="box" size={18} />
 					</span>
 					<h2 className="d-title" style={{ whiteSpace: 'normal', textAlign: 'center' }}>
-						{inTrash
+						{filtered ? (inTrash ? '휴지통 ' + total + '개 중 일치하는 항목이 없어요' : '검색 결과가 없어요') : inTrash
 							? '휴지통이 비어 있어요'
 							: state.vault.length === 0
 								? '아직 담은 항목이 없어요'
 								: '선택한 항목이 없어요'}
 					</h2>
 					<p className="fine center">
-						{inTrash
+						{filtered ? '검색어를 지우거나 종류 필터를 해제해 보세요.' : inTrash
 							? '삭제한 항목은 휴지통에 모여 언제든 복원하거나 영구 삭제할 수 있어요.'
 							: supported && hasContent
 								? '위 「이 페이지 저장」을 누르면 지금 입력된 내용을 카트리지로 담고, + 버튼으로 페르소나나 노트를 만들 수 있어요.'
-								: '오른쪽 위 + 버튼으로 프로필 페르소나와 유저 노트를 만들거나 JSON 백업을 불러와 보세요.'}
+								: '캐릭터 작성 페이지에서 이름과 프롬프트를 쓴 뒤 칸 옆 행성 아이콘을 눌러 ‘이 화면을 카트리지로 저장’을 선택하세요.'}
 					</p>
-					{!inTrash ? (
+					{filtered ? (
+						<button type="button" className="btn pill" onClick={() => {
+							ctl.vault.setQuery('');
+							ctl.vault.setTypeFilter('all');
+						}}>전체 보기</button>
+					) : !inTrash ? (
 						<div className="row-btns" style={{ marginTop: 4 }}>
 							<button type="button" className="btn pill" onClick={() => ctl.vault.openCreateEditor('persona')}>
 								<Icon name="user" size={14} />
@@ -269,10 +276,10 @@ export function CartridgeDetail({ state, ctl }: ScreenProps) {
 									)
 								) : (
 									<>
-										<button type="button" className="btn brand pill" onClick={() => void ctl.fillItem(item.id)}>
+										{state.layout !== 'window' && <button type="button" className="btn brand pill" onClick={() => void ctl.fillItem(item.id)}>
 											<Icon name="fill" size={14} />
 											<span>{kind === 'persona' ? '페르소나 채우기' : '노트 채우기'}</span>
-										</button>
+										</button>}
 										<button
 											type="button"
 											className="circ ghost"
@@ -288,7 +295,7 @@ export function CartridgeDetail({ state, ctl }: ScreenProps) {
 								{kind !== 'cartridge' || (supported && canFillNow) ? (
 									<button
 										type="button"
-										className="btn pill"
+										className={state.layout === 'window' ? 'btn brand pill' : 'btn pill'}
 										disabled={kind === 'cartridge' && !spec}
 										onClick={() => void ctl.vault.copyAll(item.name, spec, fullItem)}
 									>
@@ -420,6 +427,7 @@ export function CartridgeDetail({ state, ctl }: ScreenProps) {
 			</div>
 
 			<div className="d-scroll">
+				{state.layout === 'window' && !inTrash && <p className="fine">채우려면 작성 중인 웹 탭에서 Pluto 확장을 열어 주세요.</p>}
 				{confirmingDelete ? (
 					<div className="merge-banner">
 						<span>이 항목을 영구 삭제할까요? 되돌릴 수 없어요.</span>

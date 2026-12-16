@@ -7,6 +7,17 @@ import { formatActivityTime } from '../format';
 import { Icon } from './Icon';
 import type { ScreenProps } from './parts';
 
+function revisionLabel(item: LocalCartridge, rev: VaultItemRevision, index: number): string {
+	const newer = index === 0 ? item : item.revisions?.[index - 1]?.snapshot;
+	const before = rev.snapshot;
+	const changes = [];
+	if (before.name !== newer?.name) changes.push(before.kind === 'usernote' ? '제목' : '이름');
+	if (before.usernote?.content !== newer?.usernote?.content) changes.push('본문');
+	if (before.persona?.appearance !== newer?.persona?.appearance) changes.push('외형');
+	if (before.fields?.characterPrompt !== newer?.fields?.characterPrompt) changes.push('프롬프트');
+	return (changes.length ? changes.join('·') + ' 변경' : rev.summary) + ' · ' + (index + 1) + '단계 전';
+}
+
 function revisionSnippet(rev: VaultItemRevision): string {
 	const { snapshot } = rev;
 	if (snapshot.kind === 'persona' && snapshot.persona) {
@@ -102,7 +113,7 @@ export function ItemHistory({ state, ctl, item }: ScreenProps & { item: LocalCar
 						</span>
 					</button>
 
-					{revisions.map((rev) => (
+					{revisions.map((rev, index) => (
 						<button
 							type="button"
 							key={rev.id}
@@ -113,7 +124,7 @@ export function ItemHistory({ state, ctl, item }: ScreenProps & { item: LocalCar
 								<Icon name="clock" size={15} />
 							</span>
 							<span className="grow">
-								<span className="meta-k">{rev.summary}</span>
+								<span className="meta-k">{revisionLabel(item, rev, index)}</span>
 								<span className="meta-v">{formatActivityTime(rev.updatedAt, now)}</span>
 							</span>
 							<Icon name="chevR" size={14} />

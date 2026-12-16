@@ -106,9 +106,9 @@ export function escapeHtml(text: string): string {
 
 const OS_DARK_BLOCK = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]*)\}\s*\}/;
 
-/** tokens.css for the shadow root: the light palette on the card, and the OS dark block keyed to data-theme instead. */
-export function toastTokens(css: string): string {
-	return css.replace(OS_DARK_BLOCK, (_block, dark: string) => `.card[data-theme='dark'] {${dark}}`).replace(/:root/g, '.card');
+/** tokens.css for a shadow root: the light palette on `scope`, and the OS dark block keyed to its data-theme instead. */
+export function toastTokens(css: string, scope = '.card'): string {
+	return css.replace(OS_DARK_BLOCK, (_block, dark: string) => `${scope}[data-theme='dark'] {${dark}}`).replace(/:root/g, scope);
 }
 
 const TOAST_CSS = `${toastTokens(tokensCss)}

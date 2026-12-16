@@ -1,7 +1,7 @@
 /**
  * Hookless inline editor for creating or editing a Profile Persona or User Note inside the detail pane.
  */
-import type { VaultItemKind } from '../../localVault';
+import { MANUAL_CONFLICT, type VaultItemKind } from '../../localVault';
 import { Icon } from './Icon';
 import type { ScreenProps } from './parts';
 
@@ -40,6 +40,12 @@ export function ItemEditor({ state, ctl }: ScreenProps) {
 				</button>
 			</div>
 
+			{ed.error && <div role="alert" className="err">
+					{ed.error}
+					{ed.error === MANUAL_CONFLICT && (
+						<button type="button" className="btn sm" disabled={ed.busy} onClick={() => void ctl.vault.saveEditor(true)}>사본으로 저장</button>
+					)}
+				</div>}
 			<div className="ed-body">
 				<div className="title-card">
 					<label htmlFor="ed-primary-name">{ed.kind === 'persona' ? '페르소나 이름' : '노트 제목'}</label>
@@ -159,7 +165,7 @@ export function ItemEditor({ state, ctl }: ScreenProps) {
 											value={ed.keywordDraft}
 											onChange={(event) => ctl.vault.patchEditor({ keywordDraft: event.currentTarget.value })}
 											onKeyDown={(event) => {
-												if (event.key === 'Enter') {
+												if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
 													event.preventDefault();
 													ctl.vault.addEditorKeyword(ed.keywordDraft);
 												}
@@ -217,7 +223,7 @@ export function ItemEditor({ state, ctl }: ScreenProps) {
 							value={ed.tagDraft}
 							onChange={(event) => ctl.vault.patchEditor({ tagDraft: event.currentTarget.value })}
 							onKeyDown={(event) => {
-								if (event.key === 'Enter') {
+								if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
 									event.preventDefault();
 									ctl.vault.addEditorTag(ed.tagDraft);
 								}
@@ -229,7 +235,6 @@ export function ItemEditor({ state, ctl }: ScreenProps) {
 					</div>
 				</div>
 
-				{ed.error ? <p className="err">{ed.error}</p> : null}
 			</div>
 		</>
 	);

@@ -32,7 +32,7 @@ export function Intro({ state, ctl }: ScreenProps) {
 							카트리지에 담아 두세요
 						</h1>
 						<p className="big-s left" style={{ marginTop: 4 }}>
-							페이지 그대로 저장하고, 다른 곳에 다시 채워요.
+							캐릭터 작성 페이지에서 이름과 프롬프트를 쓰고 칸 옆 행성 아이콘을 눌러 저장해 보세요.
 						</p>
 						<ul className="points">
 							{points.map((point) => (

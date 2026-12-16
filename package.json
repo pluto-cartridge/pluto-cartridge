@@ -1,6 +1,6 @@
 {
 	"name": "pluto-cartridge",
-	"version": "0.4.1",
+	"version": "0.4.4",
 	"description": "Local-first Chrome MV3 browser extension for storing, versioning, and filling AI character cards, lorebooks, personas, and user notes.",
 	"license": "AGPL-3.0-only",
 	"type": "module",
@@ -24,7 +24,7 @@
 	"devDependencies": {
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
-		"esbuild": "0.27.3",
+		"esbuild": "0.27.7",
 		"htmlparser2": "10.1.0",
 		"typescript": "5.9.3",
 		"vitest": "3.2.4"

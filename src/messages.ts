@@ -18,6 +18,8 @@ import type {
 } from './localVault';
 import type { FillOverrides } from './pageRunner';
 import type { PageToastSpec } from './pageToast';
+import type { InlineFillReport, InlineFillScope } from './inlineProtocol';
+import type { InlineStateView } from './inlineSites';
 import type { FillItemPageResult } from './personaNoteFill';
 import type { FillToastContext } from './ui/fillResult';
 import type {
@@ -114,7 +116,17 @@ export type ExtensionRequest =
 	/** Exports locally saved form mapping profiles as shareable JSON. */
 	| { type: 'EXPORT_AUTO_DETECT_MAPPINGS'; scope?: string }
 	/** Validates and merges an imported form mapping JSON bundle into local storage. */
-	| { type: 'IMPORT_AUTO_DETECT_MAPPINGS'; text: string };
+	| { type: 'IMPORT_AUTO_DETECT_MAPPINGS'; text: string }
+	/** The in-page icon's switches and the sites where it is off. */
+	| { type: 'GET_INLINE_STATE' }
+	/** The global switch 「칸 옆 아이콘」. */
+	| { type: 'SET_INLINE_ENABLED'; enabled: boolean }
+	/** A site on or off the list 「아이콘을 끈 사이트」. */
+	| { type: 'RESUME_SAVE_PROMPTS'; origin: string }
+	| { type: 'SET_INLINE_SITE_PAUSED'; origin: string; paused: boolean }
+	| { type: 'SET_INLINE_AUTO_OPEN'; autoOpen: boolean }
+	/** Fill a tab whose page runs the in-page icon with a vault cartridge: every recognised box, or only `fieldKey`. */
+	| { type: 'INLINE_FILL'; tabId: number; cartridgeId: string; scope: InlineFillScope; fieldKey?: string | null };
 
 export interface VaultSyncResult {
 	synced: Array<{ id: string; appId: string; created: boolean }>;
@@ -134,7 +146,15 @@ export type ExtensionResponse =
 	| { ok: true; extraction: PageExtractionResult }
 	| { ok: true; fillResult: FillPageResult; hints: PlutoHint[] }
 	| { ok: true; toastShown: true }
-	| { ok: true; pickerMounted: boolean; remaining: number; total: number; reloadPersistent: boolean }
+	| {
+			ok: true;
+			pickerMounted: boolean;
+			remaining: number;
+			total: number;
+			reloadPersistent: boolean;
+			/** The field icon's lorebook list opened on the page instead of the dropdown helper. */
+			inlineList?: boolean;
+	  }
 	| { ok: true; pickerUnmounted: true }
 	| { ok: true; localCartridges: LocalCartridgeSummary[]; vaultFolders: LocalVaultFolder[]; connected: boolean; hints: PlutoHint[] }
 	| { ok: true; vaultFolders: LocalVaultFolder[] }
@@ -154,4 +174,6 @@ export type ExtensionResponse =
 	| { ok: true; autoMappingsSaved: true }
 	| { ok: true; mappingsJson: string; scopeCount: number }
 	| { ok: true; mappingsImported: AutoDetectImportResult }
+	| { ok: true; inline: InlineStateView }
+	| { ok: true; inlineFilled: { name: string; report: InlineFillReport } }
 	| { ok: false; error: string; busy?: boolean };

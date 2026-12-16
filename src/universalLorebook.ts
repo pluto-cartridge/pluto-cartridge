@@ -418,17 +418,22 @@ function inlineRowShape(doc: DocumentLike, child: ElementLike): string | null {
 	return `${child.tagName.toUpperCase()}:${inputs.length}`;
 }
 
-/** Sibling rows that repeat one name/keyword/content shape; the largest set of two or more alike wins. */
-function findInlineRowGroups(doc: DocumentLike): ElementLike[][] {
+/**
+ * Sibling rows that repeat one name/keyword/content shape; the largest set of two or more alike wins. Inside `scope`
+ * (a section the page itself names as its lorebook) one row is enough.
+ */
+function findInlineRowGroups(doc: DocumentLike, scope: ElementLike | null = null): ElementLike[][] {
 	const groups: ElementLike[][] = [];
 	const seenParents = new Set<ElementLike>();
-	const textareas = Array.from(doc.querySelectorAll('textarea, [contenteditable="true"]')).filter((el) =>
-		isUsableTextControl(doc, el),
+	const minRows = scope ? 1 : 2;
+	const textareas = Array.from(doc.querySelectorAll('textarea, [contenteditable="true"]')).filter(
+		(el) => isUsableTextControl(doc, el) && (!scope || containsEl(scope, el)),
 	);
 
 	for (const area of textareas) {
 		for (let cur = area.parentElement, depth = 0; cur && depth < 4; cur = cur.parentElement, depth += 1) {
 			const parent = cur.parentElement;
+			if (scope && (!parent || !containsEl(scope, parent))) break;
 			if (!parent || seenParents.has(parent) || CHROME_TAGS.has(parent.tagName.toUpperCase())) continue;
 			const byShape = new Map<string, ElementLike[]>();
 			for (const child of Array.from(parent.children ?? [])) {
@@ -436,7 +441,7 @@ function findInlineRowGroups(doc: DocumentLike): ElementLike[][] {
 				if (shape) byShape.set(shape, [...(byShape.get(shape) ?? []), child]);
 			}
 			const rows = [...byShape.values()].reduce<ElementLike[]>((best, set) => (set.length > best.length ? set : best), []);
-			if (rows.length >= 2) {
+			if (rows.length >= minRows) {
 				seenParents.add(parent);
 				groups.push(rows);
 				break;
@@ -777,6 +782,41 @@ function readReadonlyCards(doc: DocumentLike, draftContainer: ElementLike | null
 	return entries;
 }
 
+/** One editable lorebook row's own boxes; a blank row has them too. */
+export interface UniversalLoreRow {
+	row: ElementLike;
+	title: ElementLike | null;
+	keywords: ElementLike | null;
+	content: ElementLike;
+	always: ElementLike | null;
+}
+
+function inlineRowControls(doc: DocumentLike, row: ElementLike): UniversalLoreRow | null {
+	const content = Array.from(row.querySelectorAll?.('textarea, [contenteditable="true"]') ?? []).find((el) =>
+		isUsableTextControl(doc, el),
+	);
+	if (!content) return null;
+	const inputs = Array.from(row.querySelectorAll?.('input') ?? []).filter((el) => isUsableTextControl(doc, el));
+	const keywords = inputs.find((el) => DRAFT_KEYWORD_RE.test(controlSignalText(doc, el))) ?? null;
+	const title = inputs.find((el) => el !== keywords) ?? null;
+	const always =
+		Array.from(row.querySelectorAll?.('input, [role="switch"]') ?? []).find(
+			(el) => isUsableCheckbox(el) || el.getAttribute('role') === 'switch',
+		) ?? null;
+	return { row, title, keywords, content, always };
+}
+
+/**
+ * The editable rows of a lorebook edited in place, blank ones included, in page order. With `scope`, the page's own
+ * lorebook section, only rows inside it count, and a single row is enough.
+ */
+export function universalLorebookRows(doc: DocumentLike, scope: ElementLike | null = null): UniversalLoreRow[] {
+	if (!scope && !hasLorebookDomainSignal(doc)) return [];
+	return findInlineRowGroups(doc, scope).flatMap((group) =>
+		group.map((row) => inlineRowControls(doc, row)).filter((row): row is UniversalLoreRow => row !== null),
+	);
+}
+
 function readInlineEditableRows(
 	doc: DocumentLike,
 	inlineGroups: readonly ElementLike[][],
@@ -788,10 +828,9 @@ function readInlineEditableRows(
 
 	for (const group of inlineGroups) {
 		for (const row of group) {
-			const area = Array.from(row.querySelectorAll?.('textarea, [contenteditable="true"]') ?? []).find((el) =>
-				isUsableTextControl(doc, el),
-			);
-			if (!area) continue;
+			const controls = inlineRowControls(doc, row);
+			if (!controls) continue;
+			const area = controls.content;
 			if (maxContentChars === null) {
 				const { liveLimit } = readLiveMaxLength(area, {
 					key: 'content',
@@ -802,28 +841,20 @@ function readInlineEditableRows(
 				if (liveLimit !== null) maxContentChars = liveLimit;
 			}
 			const content = readControlText(area);
-			const inputs = Array.from(row.querySelectorAll?.('input') ?? []).filter((el) => isUsableTextControl(doc, el));
-			const kwInput = inputs.find((el) => DRAFT_KEYWORD_RE.test(controlSignalText(doc, el))) ?? null;
-			const titleInput = inputs.find((el) => el !== kwInput) ?? null;
-
-			const title = titleInput ? norm(readControlText(titleInput)) : '';
+			const title = controls.title ? norm(readControlText(controls.title)) : '';
 			const chipEls = Array.from(row.querySelectorAll?.('span, li, button') ?? []).filter((el) =>
 				CARD_KEYWORD_CLASS_RE.test(el.getAttribute('class') ?? ''),
 			);
 			const chipKeywords = chipEls.map((el) => norm(el.textContent).replace(/^#+/, '').trim()).filter(Boolean);
-			const rawKwText = kwInput ? readControlText(kwInput) : '';
+			const rawKwText = controls.keywords ? readControlText(controls.keywords) : '';
 			const inputKeywords = rawKwText
 				.split(/[,，\n]/)
 				.map((kw) => kw.replace(/^#+/, '').trim())
 				.filter(Boolean);
 			const keywords = chipKeywords.length > 0 ? chipKeywords : inputKeywords;
 
-			const alwaysControl =
-				Array.from(row.querySelectorAll?.('input, [role="switch"]') ?? []).find(
-					(el) => isUsableCheckbox(el) || el.getAttribute('role') === 'switch',
-				) ?? null;
-			if (alwaysControl) hasAlwaysOn = true;
-			const isAlwaysOn = alwaysControl ? isCheckboxChecked(alwaysControl) : false;
+			if (controls.always) hasAlwaysOn = true;
+			const isAlwaysOn = controls.always ? isCheckboxChecked(controls.always) : false;
 
 			if (!content.trim() && !title) continue;
 			const sig = `${title}\u0000${content}`;

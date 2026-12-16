@@ -191,7 +191,12 @@ function TopBar({ state, ctl }: ScreenProps) {
 						<Icon name="export" size={15} />
 						<span className="grow">JSON 내보내기</span>
 					</button>
-					<label className="pop-item">
+					<label className="pop-item" role="button" tabIndex={0} onKeyDown={event => {
+						if (event.key === 'Enter' || event.key === ' ') {
+							event.preventDefault();
+							event.currentTarget.querySelector('input')?.click();
+						}
+					}}>
 						<Icon name="fileIn" size={15} />
 						<span className="grow">JSON 가져오기</span>
 						<input
@@ -218,7 +223,12 @@ function TopBar({ state, ctl }: ScreenProps) {
 						<Icon name="export" size={15} />
 						<span className="grow">폼 매핑 내보내기</span>
 					</button>
-					<label className="pop-item">
+					<label className="pop-item" role="button" tabIndex={0} onKeyDown={event => {
+						if (event.key === 'Enter' || event.key === ' ') {
+							event.preventDefault();
+							event.currentTarget.querySelector('input')?.click();
+						}
+					}}>
 						<Icon name="fileIn" size={15} />
 						<span className="grow">폼 매핑 가져오기</span>
 						<input
@@ -260,6 +270,11 @@ function TopBar({ state, ctl }: ScreenProps) {
 						</button>
 					) : null}
 					<div className="pop-sep" />
+					<button type="button" className="pop-item" onClick={() => ctl.inline.openSettings()}>
+						<Icon name="sliders" size={15} />
+						<span className="grow">칸 옆 아이콘</span>
+						<Icon name="chevR" size={14} />
+					</button>
 					<button
 						type="button"
 						className="pop-item"
@@ -410,7 +425,12 @@ function TopBar({ state, ctl }: ScreenProps) {
 						<span className="grow">새 유저 노트</span>
 					</button>
 					<div className="pop-sep" />
-					<label className="pop-item">
+					<label className="pop-item" role="button" tabIndex={0} onKeyDown={event => {
+						if (event.key === 'Enter' || event.key === ' ') {
+							event.preventDefault();
+							event.currentTarget.querySelector('input')?.click();
+						}
+					}}>
 						<span className="pop-badge slate">
 							<Icon name="fileIn" size={14} />
 						</span>
@@ -552,7 +572,7 @@ function VaultListItem({ item, state, ctl }: ScreenProps & { item: LocalCartridg
 								<button type="button" className="tlink strong" onClick={() => void ctl.openFill(item.id)}>
 									여기에 채우기
 								</button>
-							) : kind !== 'cartridge' ? (
+							) : kind !== 'cartridge' && state.layout !== 'window' ? (
 								<button type="button" className="tlink strong" onClick={() => void ctl.fillItem(item.id)}>
 									채우기
 								</button>
@@ -586,7 +606,8 @@ export function LeftVaultPane({ state, ctl }: ScreenProps) {
 	const inTrash = ui.vaultFilter === TRASH_VAULT_ID;
 
 	return (
-		<aside className="pane-list" aria-label="보관함 항목 목록">
+		<aside className="pane-list" aria-label="보관함 항목 목록"
+			inert={state.layout === 'panel' && state.screen === 'vault' && Boolean(ui.panelDetailOpen || ui.editor || ui.cartEditor || ui.historyOpen)}>
 			<div className="list-tools">
 				{ui.bulkMode ? (
 					<div className="bulk-bar">
@@ -728,11 +749,17 @@ export function LeftVaultPane({ state, ctl }: ScreenProps) {
 					</div>
 				) : (
 					<p className="fine" style={{ padding: '14px 12px' }}>
-						{inTrash
+						{inTrash && !countByVault(state.vault, TRASH_VAULT_ID)
 							? '휴지통이 비어 있어요.'
-							: countByVault(state.vault, 'all') === 0
-								? '아직 담은 항목이 없어요. 만들기 페이지에서 저장하거나 + 버튼으로 페르소나·노트를 추가해 보세요.'
-								: '조건에 맞는 항목이 없어요.'}
+							: ui.query.trim() || ui.typeFilter !== 'all'
+								? '조건에 맞는 항목이 없어요.'
+								: '캐릭터 작성 페이지에서 칸 옆 행성 아이콘을 눌러 저장해 보세요.'}
+						{(ui.query.trim() || ui.typeFilter !== 'all') && (
+							<button type="button" className="tlink strong" onClick={() => {
+								ctl.vault.setQuery('');
+								ctl.vault.setTypeFilter('all');
+							}}>검색과 필터 해제</button>
+						)}
 					</p>
 				)}
 			</div>
@@ -807,7 +834,7 @@ export function WorkspaceShell({ state, ctl, children }: ScreenProps & { childre
 						<span className="live-dot off" aria-hidden="true" />
 						<span className="ctx-stat">
 							{layout === 'panel' && state.page.error
-								? '이 탭은 아직 읽지 못했어요 · 툴바의 Pluto 아이콘을 눌러 주세요'
+								? '탭을 읽으려면 툴바의 Pluto 아이콘을 눌러 주세요'
 								: '페르소나 · 유저 노트 채우기와 복사는 모든 웹에서 쓸 수 있어요'}
 						</span>
 					</div>

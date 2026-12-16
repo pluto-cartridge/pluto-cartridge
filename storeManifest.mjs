@@ -1,6 +1,6 @@
 /**
  * The Chrome Web Store manifest: the dev manifest without its local-development host permission, so the store package
- * asks only for the Pluto origins. Shared by build.mjs and the tests.
+ * keeps HTTP(S) access for inline controls and restricts API connections to production. Shared by build.mjs and the tests.
  */
 
 /** The package summary's languages; `_locales/<locale>/messages.json` ships in every build. */
@@ -12,8 +12,9 @@ export const LOCALE_FILES = LOCALES.map((locale) => `_locales/${locale}/messages
 /** Host permissions only the dev build needs (localhost plus non-production subdomains). */
 export const DEV_HOST_PERMISSIONS = ['https://*.thepluto.dev/*', 'http://localhost:*/*'];
 
+/** No frame-ancestors: sites must be able to frame the in-page list and save prompt (the manifest's web-accessible pages). */
 export const STORE_EXTENSION_PAGES_CSP =
-	"script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' https://thepluto.dev";
+	"script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'self' https://thepluto.dev";
 
 /**
  * @template {{ host_permissions?: string[]; content_security_policy?: { extension_pages?: string } }} T

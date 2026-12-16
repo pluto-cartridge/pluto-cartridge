@@ -1,5 +1,5 @@
 /**
- * The Chrome Web Store build (`build.mjs --store`): the same extension asking only for the Pluto origins, with no
+ * The Chrome Web Store build (`build.mjs --store`): the same extension with inline HTTP(S) access, with no
  * localhost host permission and no localhost Pluto origin in settings. The dev build keeps both. The zip is public, so
  * no build may carry a machine path: raw-text modules are named relative to the repo root, and build.mjs scans every
  * js/css/html/json file it writes and fails on the repo root, the home directory, `/home/` or `/Users/`.
@@ -13,7 +13,7 @@ import { findPathLeaks, rawTextModulePath } from '../buildPaths.mjs';
 import { DEV_HOST_PERMISSIONS, STORE_EXTENSION_PAGES_CSP, storeManifest } from '../storeManifest.mjs';
 import { createHarness, pick } from './helpers';
 
-const STORE_PLUTO_HOSTS = ['https://thepluto.dev/*'];
+const STORE_PLUTO_HOSTS = ['https://*/*', 'http://*/*', 'https://thepluto.dev/*'];
 const LOCAL = 'http://localhost:5173';
 
 afterEach(() => {
@@ -21,9 +21,14 @@ afterEach(() => {
 });
 
 describe('store manifest', () => {
-	it('has only the apex Pluto host permission, tightened store CSP, and the same permissions as the dev manifest', () => {
+	it('has inline HTTP(S) access, tightened store CSP, and the same permissions as the dev manifest', () => {
 		const store = storeManifest(manifestJson);
 		expect(store.host_permissions).toEqual(STORE_PLUTO_HOSTS);
+		expect(store.content_scripts).toEqual([{
+			matches: ['https://*/*', 'http://*/*'],
+			exclude_matches: ['https://thepluto.dev/*', 'https://*.thepluto.dev/*'],
+			js: ['inline.js'], run_at: 'document_idle', all_frames: false,
+		}]);
 		expect(store.permissions).toEqual(manifestJson.permissions);
 		expect(store.content_security_policy.extension_pages).toBe(STORE_EXTENSION_PAGES_CSP);
 		expect({

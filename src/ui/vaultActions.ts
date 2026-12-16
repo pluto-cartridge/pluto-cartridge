@@ -68,7 +68,7 @@ export interface VaultActions {
 	addEditorTag(raw: string): void;
 	removeEditorTag(tag: string): void;
 	closeEditor(): void;
-	saveEditor(): Promise<void>;
+	saveEditor(asCopy?: boolean): Promise<void>;
 	openHistory(id: string): Promise<void>;
 	closeHistory(): void;
 	selectHistoryRevision(revisionId: string | null): void;
@@ -201,7 +201,7 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 
 	const actions: VaultActions = {
 		setQuery: (query) => {
-			patch({ query });
+			patch({ query, message: null });
 			void syncSelectionAfterFilter();
 		},
 		async select(id) {
@@ -230,10 +230,15 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 			});
 			await loadItemDetails(id);
 		},
-		closePanelDetail: () => patch({ panelDetailOpen: false, openMenu: null, menuId: null, editor: null, historyOpen: false }),
+		closePanelDetail: () => {
+			// A supported page opens Home, where the panel always hides its list.
+			if (ctx.get().layout === 'panel' && ctx.get().screen === 'home') ctx.go('vault');
+			patch({ panelDetailOpen: false, openMenu: null, menuId: null, editor: null, historyOpen: false });
+		},
 		setVaultFilter: (vaultFilter) => {
 			patch({
 				vaultFilter,
+				message: null,
 				openMenu: null,
 				creatingVault: false,
 				bulkMode: false,
@@ -246,7 +251,7 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 			void syncSelectionAfterFilter();
 		},
 		setTypeFilter: (typeFilter) => {
-			patch({ typeFilter, openMenu: null });
+			patch({ typeFilter, openMenu: null, message: null });
 			void syncSelectionAfterFilter();
 		},
 		setSort: (sort) => patch({ sort, openMenu: null }),
@@ -366,8 +371,10 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 				patch({ message: res.error });
 				return;
 			}
-			patch({ openMenu: null, menuId: null });
+			patch({ openMenu: null, menuId: null, vaultFilter: 'all', typeFilter: 'all', query: '', message: null });
 			await ctx.reloadVault();
+			await actions.select(id);
+			showToast('보관함으로 복원했어요');
 		},
 		toggleBulkMode: () =>
 			patch({
@@ -540,6 +547,7 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 					panelDetailOpen: true,
 					editor: {
 						mode: 'edit',
+						base: { name: item.name, vaultId: item.vaultId, persona: item.persona, usernote: item.usernote },
 						kind: 'persona',
 						id: item.id,
 						vaultId: item.vaultId ?? DEFAULT_VAULT_ID,
@@ -563,6 +571,7 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 					panelDetailOpen: true,
 					editor: {
 						mode: 'edit',
+						base: { name: item.name, vaultId: item.vaultId, persona: item.persona, usernote: item.usernote },
 						kind: 'usernote',
 						id: item.id,
 						vaultId: item.vaultId ?? DEFAULT_VAULT_ID,
@@ -615,14 +624,20 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 			patch({ editor: { ...ed, tags: ed.tags.filter((t) => t !== tag) } });
 		},
 		closeEditor: () => patch({ editor: null }),
-		async saveEditor() {
+		async saveEditor(asCopy = false) {
+			const pending = ctx.get().vaultUi.editor;
+			if (!pending || pending.busy) return;
+			if (pending.tagDraft.trim()) actions.addEditorTag(pending.tagDraft);
+			if (pending.kind === 'usernote' && pending.applyScope === 'keyword' && pending.keywordDraft.trim()) {
+				actions.addEditorKeyword(pending.keywordDraft);
+			}
 			const ed = ctx.get().vaultUi.editor;
 			if (!ed || ed.busy) return;
 			patch({ editor: { ...ed, busy: true, error: null } });
 			const input =
 				ed.kind === 'persona'
 					? {
-							...(ed.id ? { id: ed.id } : {}),
+							...(ed.id && !asCopy ? { id: ed.id, base: ed.base } : {}),
 							kind: 'persona' as const,
 							vaultId: ed.vaultId,
 							name: ed.personaName.trim(),
@@ -636,7 +651,7 @@ export function createVaultActions(ctx: ControllerContext): VaultActions {
 							},
 					  }
 					: {
-							...(ed.id ? { id: ed.id } : {}),
+							...(ed.id && !asCopy ? { id: ed.id, base: ed.base } : {}),
 							kind: 'usernote' as const,
 							vaultId: ed.vaultId,
 							name: ed.title.trim(),

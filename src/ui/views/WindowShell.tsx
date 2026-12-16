@@ -13,7 +13,7 @@ import { LeftVaultPane } from './WorkspaceShell';
 
 export function WindowShell({ state, ctl, children }: ScreenProps & { children: ReactNode }) {
 	const { vault, vaultFolders, vaultUi, account } = state;
-	const { vaultFilter, query, message, creatingVault, newVaultName } = vaultUi;
+	const { vaultFilter, query, creatingVault, newVaultName } = vaultUi;
 	const bytes = vault.reduce((sum, item) => sum + item.bytes, 0);
 	const currentVaultTitle = vaultLabel(vaultFilter, vaultFolders);
 
@@ -102,7 +102,6 @@ export function WindowShell({ state, ctl, children }: ScreenProps & { children: 
 				</nav>
 
 				<footer className="win-rail-ft">
-					{message ? <div className="win-rail-msg">{message}</div> : null}
 					<button
 						type="button"
 						className="pop-item"
@@ -112,7 +111,12 @@ export function WindowShell({ state, ctl, children }: ScreenProps & { children: 
 						<Icon name="export" size={14} />
 						<span className="grow">JSON 내보내기</span>
 					</button>
-					<label className="pop-item">
+					<label className="pop-item" role="button" tabIndex={0} onKeyDown={event => {
+						if (event.key === 'Enter' || event.key === ' ') {
+							event.preventDefault();
+							event.currentTarget.querySelector('input')?.click();
+						}
+					}}>
 						<Icon name="fileIn" size={14} />
 						<span className="grow">JSON 가져오기</span>
 						<input

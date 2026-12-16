@@ -20,7 +20,7 @@ Creators frequently draft long character prompts, lorebooks, and personas direct
 - **Universal Form Auto-Detection:** Recognizes character-editing fields (name, summary, description, system prompt, first message, example chats, tags, lorebook rows) on arbitrary web forms without hardcoding third-party site selectors.
 - **Popup & Side Panel Workspace:** Shared React 19 UI (`380×600` popup and docked Chrome Side Panel) with an in-place cartridge editor, click-to-copy rows, custom fields, and revision history.
 - **Safe Fill & Instant Undo:** Dispatches native input/change events for React-controlled editors, never clicks publish/submit/draft buttons, and shows an in-page toast with one-click undo that restores previous field values.
-- **Optional Pluto Sync:** Users who want cloud sync can connect a personal API key to `https://thepluto.dev` via Bearer token auth (zero network requests occur when unlinked).
+- **Optional Pluto Sync:** Users who want cloud sync can connect a personal API key to `https://thepluto.dev` via Bearer token auth.
 
 ---
 
@@ -29,7 +29,7 @@ Creators frequently draft long character prompts, lorebooks, and personas direct
 Pluto Cartridge follows a strict least-privilege MV3 design:
 
 - **Permissions:** `activeTab`, `storage`, `scripting`, `unlimitedStorage`, `sidePanel`
-- **Host Permissions (Store Build):** `https://thepluto.dev/*` only — the extension never asks for blanket `<all_urls>` host permissions. It inspects or fills a page only when the user explicitly invokes it on the active tab.
+- **Host Permissions (Store Build)** — Chrome grants access to HTTP and HTTPS pages. The inline script runs in the top frame outside Pluto and its subdomains. It offers a picker beside eligible focused fields and a local save prompt on supported forms.
 - **No Silent Submissions:** Guarded controls (publish, save, submit, delete) are explicitly blocked from automated clicks.
 - **Reproducible Builds:** The store bundle strips all local machine paths and verifies build hygiene automatically.
 
@@ -76,11 +76,22 @@ npm test
 # Build development extension into dist/
 npm run build
 
-# Build Chrome Web Store bundle (strips localhost permissions)
+# Build Chrome Web Store bundle (restricts API connections to production)
 npm run build:store
 
 # Build and pack dist/ into pluto-cartridge-<version>.zip
 npm run build:zip
+```
+
+### Optional browser checks
+
+Build the store bundle first. With Chrome installed, run these checks from the repository root. They load `dist/` in a temporary headless profile and serve synthetic forms locally. The creator check writes its results to the supplied path.
+
+```sh
+npm install --no-save --package-lock=false playwright@1.66.0
+node test/lab/neutral-creator.cjs "${TMPDIR:-/tmp}/creator-report.json"
+node test/lab/neutral-inline.cjs
+node test/lab/ui-flow.cjs
 ```
 
 To load locally in Chrome:
@@ -95,7 +106,7 @@ To load locally in Chrome:
 
 - **로컬 우선 · 무가입:** 계정 연결 전에는 외부 네트워크 요청이 0회이며, 표준 JSON 내보내기/가져오기를 지원합니다.
 - **범용 폼 자동 감지:** 별도 사이트 종속 지도 없이도 다양한 편집 화면의 칸을 자동으로 인식하고, 등록·임시저장 버튼은 절대 누르지 않습니다.
-- **최소 권한:** 스토어 빌드 기준 `thepluto.dev` 외 호스트 권한을 요구하지 않으며, 사용자가 확장을 열었을 때만 현재 탭에서 동작합니다.
+- **웹페이지 접근 권한** — HTTP와 HTTPS 페이지에서 동작합니다. 플루토와 하위 도메인을 제외한 최상위 화면에서 입력 칸을 선택하면 불러오기 메뉴를 제공하고, 지원하는 양식에서 저장 여부를 묻습니다.
 
 ---
 

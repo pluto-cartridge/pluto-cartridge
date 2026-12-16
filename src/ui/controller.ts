@@ -3,7 +3,7 @@
  * controller drives the popup, the side panel and the tests. With no Pluto key nothing here asks the background for
  * Pluto data.
  */
-import { DEFAULT_VAULT_ID, TRASH_VAULT_ID } from '../localVault';
+import { DEFAULT_VAULT_ID, TRASH_VAULT_ID, VAULT_INDEX_KEY, VAULT_FOLDERS_KEY } from '../localVault';
 import type { ExtensionResponse } from '../messages';
 import type { PageToastSpec } from '../pageToast';
 import { createAccountActions, type AccountActions } from './accountActions';
@@ -24,6 +24,7 @@ import {
 	initialState,
 	isFirstUseAcked,
 	isFresh,
+	OPEN_ITEM_TTL_MS,
 	pageCollections,
 	pageContent,
 	pageLorebook,
@@ -33,6 +34,7 @@ import {
 	PREF_LAST_SAVE,
 	PREF_NUDGE_SNOOZE,
 	PREF_ONBOARDED,
+	PREF_OPEN_ITEM,
 	PREF_PENDING_NUDGE,
 	selectFillPlan,
 	visibleCartridges,
@@ -41,7 +43,9 @@ import {
 	type Layout,
 	type Screen,
 	type UiState,
+	type ItemEditorDraft,
 } from './state';
+import { createInlineActions, type InlineActions } from './inlineActions';
 import { createVaultActions, type VaultActions } from './vaultActions';
 
 type Patch = Partial<UiState> | ((state: UiState) => Partial<UiState>);
@@ -83,12 +87,14 @@ export interface ControllerOptions {
 	layout: Layout;
 	now?: () => number;
 	initialSelectedId?: string | null;
+	draft?: ItemEditorDraft;
 }
 
 export class UiController {
 	readonly vault: VaultActions;
 	readonly account: AccountActions;
 	readonly cartEdit: CartEditActions;
+	readonly inline: InlineActions;
 	private state: UiState;
 	private readonly listeners = new Set<() => void>();
 	private readonly bridge: ExtensionBridge;
@@ -100,11 +106,14 @@ export class UiController {
 	/** This browser confirmed the first-use sheet at the current version. */
 	private acknowledged = false;
 	private onboarded = false;
+	private pendingOpenId: string | null = null;
+	private initialDraft?: ItemEditorDraft;
 	private initialSelectedId: string | null;
 
 	constructor(options: ControllerOptions) {
 		this.bridge = options.bridge;
 		this.now = options.now ?? Date.now;
+		this.initialDraft = options.draft;
 		this.initialSelectedId = options.initialSelectedId ?? null;
 		this.state = initialState(options.layout);
 		const ctx: ControllerContext = {
@@ -122,6 +131,7 @@ export class UiController {
 		this.vault = createVaultActions(ctx);
 		this.account = createAccountActions(ctx);
 		this.cartEdit = createCartEditActions(ctx, { select: (id) => this.vault.select(id) });
+		this.inline = createInlineActions(ctx);
 	}
 
 	subscribe = (listener: () => void): (() => void) => {
@@ -162,6 +172,9 @@ export class UiController {
 			await this.showNudge(pending);
 		}
 
+		if (!this.onboarded || !this.acknowledged) {
+			await this.openRequestedItem(await this.bridge.readPref(PREF_OPEN_ITEM));
+		}
 		if (!this.onboarded) {
 			this.set({ screen: 'intro', ready: true });
 			return;
@@ -171,14 +184,53 @@ export class UiController {
 			return;
 		}
 		this.set({ screen: this.rootScreen(), ready: true });
+		if (this.initialDraft) {
+			const editor = this.initialDraft;
+			this.initialDraft = undefined;
+			this.set((s) => ({ vaultUi: { ...s.vaultUi, editor, panelDetailOpen: true } }));
+			return;
+		}
 		await this.cartEdit.resumeDraft();
 		if (this.state.vaultUi.cartEditor) return;
+		// Opened by 열기 on the in-page save prompt: show the cartridge just saved.
+		if (await this.openRequestedItem(await this.bridge.readPref(PREF_OPEN_ITEM))) return;
 		const platformId = this.state.page.inspection?.platformId ?? null;
 		const carried =
 			carry && isFresh(carry, this.now()) && (carry.platformId === null || carry.platformId === platformId);
 		if (carried && pageSupported(this.state) && pageContent(this.state).fields === 0) {
 			await this.openFill(carry.cartridgeId);
 		}
+	}
+
+	/** 열기 on the in-page save prompt asked for a cartridge (`{ id, at }`): show it once, while the request is fresh. */
+	private async openRequestedItem(value: unknown, reload = false): Promise<boolean> {
+		const request = value as { id?: unknown; at?: unknown } | null | undefined;
+		if (!request || typeof request.id !== 'string' || typeof request.at !== 'number') return false;
+		if (!this.state.ready && this.onboarded && this.acknowledged) return false;
+		const id = request.id;
+		await this.bridge.writePref(PREF_OPEN_ITEM, null);
+		if (this.now() - request.at > OPEN_ITEM_TTL_MS) return false;
+		if (!this.onboarded || !this.acknowledged) {
+			// Preserve a fresh request while the user reads the first-use screens.
+			this.pendingOpenId = id;
+			return false;
+		}
+		return this.showRequestedItem(id, reload);
+	}
+
+	private async showRequestedItem(id: string | null, reload: boolean): Promise<boolean> {
+		this.pendingOpenId = null;
+		if (!id) return false;
+		if (reload) await this.reloadVault();
+		if (!this.state.vault.some((item) => item.id === id)) return false;
+		this.go('vault');
+		await this.vault.select(id);
+		return true;
+	}
+
+	/** Side panel already open when 열기 is pressed on the in-page save prompt: show that cartridge here. */
+	watchOpenItem(): () => void {
+		return this.bridge.onPrefChange?.(PREF_OPEN_ITEM, (value) => void this.openRequestedItem(value, true)) ?? (() => undefined);
 	}
 
 	/**
@@ -208,6 +260,7 @@ export class UiController {
 		await this.bridge.writePref(PREF_ONBOARDED, true);
 		this.onboarded = true;
 		this.set({ screen: this.acknowledged ? this.rootScreen() : 'ack', history: [] });
+		if (this.acknowledged) await this.showRequestedItem(this.pendingOpenId, true);
 	}
 
 	/** The one-time confirmation: stored in this browser only, then straight to the page or the vault. */
@@ -216,6 +269,7 @@ export class UiController {
 		await this.bridge.writePref(PREF_FIRST_USE_ACK, ack);
 		this.acknowledged = true;
 		this.set({ screen: this.rootScreen(), history: [] });
+		if (await this.showRequestedItem(this.pendingOpenId, true)) return;
 		if (this.state.vaultUi.selectedId && !this.state.vaultUi.selectedSpec) {
 			void this.vault.select(this.state.vaultUi.selectedId);
 		}
@@ -266,11 +320,16 @@ export class UiController {
 	}
 
 	pin(): void {
+		if (this.state.vaultUi.editor) {
+			this.vault.patchEditor({ error: '패널로 옮기기 전에 작성 중인 항목을 저장해 주세요.' });
+			return;
+		}
 		this.bridge.openSidePanel();
 	}
 
 	openLargerWindow(): void {
-		this.bridge.openLargerWindow(this.state.vaultUi.selectedId);
+		const { editor, selectedId } = this.state.vaultUi;
+		if (!editor?.busy) this.bridge.openLargerWindow(selectedId, editor ?? undefined);
 	}
 
 	/** Reads the page; a request that arrives mid-read gets one more read, since the page may have changed after it began. */
@@ -364,7 +423,24 @@ export class UiController {
 		}
 	}
 
-	async reloadVault(): Promise<void> {
+	watchVault(): () => void {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const refresh = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => {
+				if (this.state.ready) void this.reloadVault(true);
+			}, 100);
+		};
+		const listeners = [VAULT_INDEX_KEY, VAULT_FOLDERS_KEY].map(key => this.bridge.onPrefChange?.(key, refresh));
+		window.addEventListener('focus', refresh);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener('focus', refresh);
+			for (const stop of listeners) stop?.();
+		};
+	}
+
+	async reloadVault(refresh = false): Promise<void> {
 		const res = await this.bridge.send({ type: 'LIST_LOCAL_CARTRIDGES' });
 		const listed = pickResponse(res, 'localCartridges', '');
 		if (listed.ok) {
@@ -383,19 +459,21 @@ export class UiController {
 						: (visible[0]?.id ?? null);
 			let nextSpec = nextId && nextId === prevId ? this.state.vaultUi.selectedSpec : null;
 			let nextItem = nextId && nextId === prevId ? this.state.vaultUi.selectedItem : null;
-			if (this.onboarded && this.acknowledged && nextId && (!nextSpec || !nextItem || nextId !== prevId)) {
+			if (this.onboarded && this.acknowledged && nextId && (refresh || !nextSpec || !nextItem || nextId !== prevId)) {
 				const detailRes = await this.bridge.send({ type: 'GET_LOCAL_CARTRIDGE', id: nextId });
 				const loaded = pickResponse(detailRes, 'localSpec', '');
 				const itemPicked = pickResponse(detailRes, 'localItem', '');
 				nextSpec = loaded.ok ? loaded.value : null;
 				nextItem = itemPicked.ok ? itemPicked.value : null;
 			}
+			if (refresh && prevId !== this.state.vaultUi.selectedId) return;
 			const nextSummary = nextId ? (items.find((item) => item.id === nextId) ?? null) : null;
 			const syncHomeFill =
 				this.onboarded &&
 				this.acknowledged &&
 				this.state.screen !== 'fill' &&
-				(this.state.fill.cartridge?.id !== nextId || !this.state.fill.spec);
+				(this.state.fill.cartridge?.id !== nextId || !this.state.fill.spec ||
+					(refresh && !this.state.fill.busy && this.state.fill.cartridge?.updatedAt !== nextSummary?.updatedAt));
 			this.set((s) => ({
 				vault: items,
 				vaultFolders: folders,
@@ -844,6 +922,11 @@ export class UiController {
 			cartridgeName: targetCartridge.name,
 			persistOnReload,
 		});
+		if (res.ok && 'inlineList' in res && res.inlineList) {
+			this.set((s) => ({ fill: { ...s.fill, cartridge: targetCartridge, spec, busy: false, pickerMounted: false, error: null } }));
+			if (this.state.layout === 'popup') this.bridge.close();
+			return;
+		}
 		const mounted = pickResponse(res, 'pickerMounted', '드롭다운 도우미를 켜지 못했어요.');
 		if (!mounted.ok) {
 			this.set((s) => ({ fill: { ...s.fill, busy: false, error: mounted.error } }));

@@ -58,6 +58,7 @@ export interface ElementLike {
 	type?: string;
 	maxLength?: number;
 	textContent: string | null;
+	innerText?: string;
 	parentElement: ElementLike | null;
 	children?: ArrayLike<ElementLike>;
 	getAttribute(name: string): string | null;
@@ -165,7 +166,7 @@ export function readContentEditableText(el: ElementLike): string {
 	if (lines.length > 0) {
 		return lines.map((line) => line.textContent ?? '').join('\n');
 	}
-	return el.textContent ?? '';
+	return el.innerText ?? el.textContent ?? '';
 }
 
 function containsEl(ancestor: ElementLike, el: ElementLike): boolean {
@@ -628,6 +629,91 @@ function makePreviewSnippet(value: string | boolean | string[]): string {
 }
 
 /** The spec field a rule's value belongs to, or null for a platform-only key kept in extraFields. */
+/** One value field of the open form with the element a Fill writes to (the in-page icon sits on it). */
+export interface LocatedFillField {
+	key: string;
+	label: string;
+	kind: FieldSelectorRule['kind'];
+	el: ElementLike;
+	liveLimit: number | null;
+}
+
+export type PageFillPath =
+	| { auto: true; matches: DetectedSlotMatch[] }
+	| { auto: false; map: PlatformFormMap };
+
+/** How a Fill on this page writes: through the matched map, or through the auto-detector's confirmed slots. */
+export function pageFillPath(
+	doc: DocumentLike,
+	url: string,
+	maps: readonly PlatformFormMap[],
+	savedAutoSlots?: Readonly<Record<string, AutoDetectSlotChoice>>,
+): PageFillPath | null {
+	const inspection = inspectPageForm(doc, url, maps, savedAutoSlots);
+	if (!inspection.supported) return null;
+	if (inspection.autoDetected) {
+		return { auto: true, matches: detectKoreanAuthoringForm(doc, savedAutoSlots).matches.filter((match) => match.defaultChecked) };
+	}
+	const map = findPlatformMapByUrl(url, maps);
+	return map ? { auto: false, map } : null;
+}
+
+/**
+ * The value fields of the open form and their elements, resolved as inspectPageForm and the Fill resolve them: the
+ * matched map's fields in scope (each element claimed once), or the Korean auto-detector's confirmed slots.
+ */
+export function locateFillFields(
+	doc: DocumentLike,
+	url: string,
+	maps: readonly PlatformFormMap[] = BUILTIN_PLATFORM_MAPS,
+	savedAutoSlots?: Readonly<Record<string, AutoDetectSlotChoice>>,
+): LocatedFillField[] {
+	const path = pageFillPath(doc, url, maps, savedAutoSlots);
+	if (!path) return [];
+	if (path.auto) {
+		return path.matches.map((match) => ({
+			key: match.slot,
+			label: AUTO_DETECT_SLOT_LABELS[match.slot],
+			kind: autoDetectFieldKind(match),
+			el: match.element,
+			liveLimit: match.liveLimit,
+		}));
+	}
+	const fields: LocatedFillField[] = [];
+	const seenKeys = new Set<string>();
+	const claimed = new Set<ElementLike>();
+	for (const tab of tabsInScope(doc, url, path.map).tabs) {
+		for (const rule of tab.fields) {
+			if (rule.kind === 'collection' || seenKeys.has(rule.key)) continue;
+			seenKeys.add(rule.key);
+			const matched = queryFirstElement(doc, rule.selectors, claimed, (el) => isReadableFor(el, rule.kind) && !hasInlineDisplayNone(el));
+			if (!matched) continue;
+			claimed.add(matched.el);
+			if (!isValueKind(rule.kind)) continue;
+			fields.push({ key: rule.key, label: rule.label, kind: rule.kind, el: matched.el, liveLimit: readLiveMaxLength(matched.el, rule).liveLimit });
+		}
+	}
+	return fields;
+}
+
+/** The values a Fill of `spec` would write on this page, per field key, before any override. */
+export function fillValuesForPage(
+	doc: DocumentLike,
+	url: string,
+	spec: ExtensionCharacterSpec,
+	maps: readonly PlatformFormMap[] = BUILTIN_PLATFORM_MAPS,
+	savedAutoSlots?: Readonly<Record<string, AutoDetectSlotChoice>>,
+): FillValuesMap {
+	const path = pageFillPath(doc, url, maps, savedAutoSlots);
+	if (!path) return {};
+	if (!path.auto) return mapCartridgeToFillValues(spec, path.map.id, path.map);
+	return resolveAutoDetectedFillValues(
+		spec,
+		new Set(path.matches.map((match) => match.slot)),
+		new Map(path.matches.map((match) => [match.slot, match.liveLimit])),
+	);
+}
+
 export function specKeyForRule(rule: FieldSelectorRule): ExtensionCanonicalFieldKey | null {
 	if (isExtensionCanonicalFieldKey(rule.key)) return rule.key;
 	return rule.specKey ?? null;
@@ -923,6 +1009,16 @@ function setContentEditableSafe(
 	nextValue: string,
 ): void {
 	const EventCtor = view?.Event ?? Event;
+	// Chromium's insertText creates a block plus a BR for blank lines. For a
+	// plain textbox use the native line-break setter, leaving managed editors alone.
+	if (nextValue.includes('\n') && typeof el.innerText === 'string' &&
+		!el.getAttribute('data-language') && !el.getAttribute('class') &&
+		Array.from(el.children ?? []).every(child => child.tagName.toUpperCase() === 'BR')) {
+		el.innerText = nextValue;
+		el.dispatchEvent(new EventCtor('input', { bubbles: true, composed: true }));
+		el.dispatchEvent(new EventCtor('change', { bubbles: true }));
+		return;
+	}
 	if (typeof el.focus === 'function' && typeof doc.createRange === 'function' && typeof doc.execCommand === 'function') {
 		el.focus();
 		const selection = view?.getSelection?.();
@@ -1003,6 +1099,17 @@ export interface FillSnapshotEntry {
 	el: ElementLike;
 	previous: string | boolean;
 	addedChips?: FillChipSnapshot;
+}
+
+/** The rendered chips one Fill added to a tag field, in the order it added them. */
+export function addedChipElements(entry: FillSnapshotEntry): ElementLike[] {
+	const added = entry.addedChips;
+	if (!added || added.tags.length === 0) return [];
+	const byText = new Map(readChipElements(entry.el, added.chips).map((chip) => [chip.text, chip.el]));
+	return added.tags.flatMap((tag) => {
+		const el = byText.get(tag);
+		return el ? [el] : [];
+	});
 }
 
 export function readWritableText(el: ElementLike): string {
@@ -1616,7 +1723,11 @@ export function resolveAutoDetectedFillValues(
 		example_output: firstPair ? collectionText(firstPair, 'char') : '',
 		start_title: storedOr('start_title', PLATFORM_KEY_FALLBACKS.start_title(spec)),
 		// A page with its own greeting box takes the first message there; the start situation keeps only its own text.
-		start_detail: storedOr('start_detail', mountedSlots.has('firstMessage') ? '' : PLATFORM_KEY_FALLBACKS.start_detail(spec)),
+		start_detail: storedOr('start_detail', mountedSlots.has('firstMessage') || spec.sourcePlatform === 'unknown'
+			? '' : PLATFORM_KEY_FALLBACKS.start_detail(spec)),
+		creator_comment: storedOr('creator_comment', ''),
+		character_profile: storedOr('character_profile', ''),
+		response_rules: storedOr('response_rules', ''),
 	};
 
 	if (spec.sourcePlatform !== 'unknown') {
@@ -1757,10 +1868,16 @@ export function extractAutoDetectedFields(
 		});
 	}
 
+	const fields = withMergedExamplePair(buildImportFields(read));
+	// Private scene instructions and an empty dedicated greeting must never become public dialogue.
+	if (!read.some(({ rule, value }) => rule.key === 'firstMessage' && value) &&
+		detected.matches.some(m => m.slot === 'firstMessage' || m.privateScene)) {
+		delete fields.firstMessage;
+	}
 	const importPayload: ExtensionCartridgeImportPayload = {
 		sourcePlatform: 'unknown',
 		...(url ? { sourceUrl: url } : {}),
-		fields: withMergedExamplePair(buildImportFields(read)),
+		fields,
 	};
 
 	return {

@@ -79,6 +79,12 @@ svg.i.s18 { width: 18px; height: 18px; }
 	height: 36px; padding: 0 12px; background: var(--surface); border-bottom: 1px solid var(--line);
 	font-size: 12px;
 }
+html[data-layout='panel'] .ctx-bar { height: auto; min-height: 36px; padding-block: 5px; }
+html[data-layout='panel'] .ctx-left:has(.ctx-site) { flex-wrap: wrap; row-gap: 2px; }
+html[data-layout='panel'] .ctx-site { max-width: calc(100% - 13px); overflow: hidden; text-overflow: ellipsis; }
+html[data-layout='panel'] .ctx-tab { white-space: normal; overflow-wrap: anywhere; }
+html[data-layout='panel'] .ctx-stat { white-space: normal; line-height: 1.4; overflow-wrap: anywhere; }
+.searchbar input::-webkit-search-cancel-button { display: none; }
 .ctx-left { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
 .live-dot.off { background: var(--text-3); }

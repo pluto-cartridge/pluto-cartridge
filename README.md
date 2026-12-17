@@ -107,10 +107,12 @@ To load locally in Chrome:
 - **로컬 우선 · 무가입:** 계정 연결 전에는 외부 네트워크 요청이 0회이며, 표준 JSON 내보내기/가져오기를 지원합니다.
 - **범용 폼 자동 감지:** 별도 사이트 종속 지도 없이도 다양한 편집 화면의 칸을 자동으로 인식하고, 등록·임시저장 버튼은 절대 누르지 않습니다.
 - **웹페이지 접근 권한** — HTTP와 HTTPS 페이지에서 동작합니다. 플루토와 하위 도메인을 제외한 최상위 화면에서 입력 칸을 선택하면 불러오기 메뉴를 제공하고, 지원하는 양식에서 저장 여부를 묻습니다.
+- **라이선스 및 상표권 고지:** 소스코드는 `AGPL-3.0`을 따르나, `Pluto`·`Pluto Cartridge` 명칭과 로고·브랜드 아트워크(`assets/brand/`, `icons/`)에 대한 상표권은 라이선스에 포함되지 않습니다(`AGPL-3.0` 제7조 e항).
 
 ---
 
 ## Third-Party Notices & License
 
 - Extension source code: **GNU Affero General Public License v3.0 (`AGPL-3.0-only`)** — see [LICENSE](./LICENSE).
+- **Trademarks & Brand Assets (`AGPL-3.0` Section 7(e)):** The open-source license covers source code only and does **not** grant any trademark rights or permission to distribute modified or forked builds under the **Pluto** or **Pluto Cartridge** names, logos, or brand artwork (`assets/brand/`, `icons/`).
 - Bundled third-party software & font subsets (React MIT, Pretendard & Manrope SIL OFL 1.1): see [THIRD_PARTY_NOTICES.txt](./THIRD_PARTY_NOTICES.txt).
